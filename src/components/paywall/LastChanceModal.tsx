@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 interface LastChanceModalProps {
@@ -16,6 +16,15 @@ export function LastChanceModal({
 }: LastChanceModalProps) {
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onDismissCompletely();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onDismissCompletely]);
+
   if (!open) return null;
 
   async function handleAccept() {
@@ -25,19 +34,27 @@ export function LastChanceModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="last-chance-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6 shadow-2xl">
         <div className="flex items-center gap-2 text-[#EF4444]">
-          <AlertTriangle className="h-5 w-5" />
+          <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           <span className="text-xs font-black italic uppercase tracking-wider">
             Dernière chance
           </span>
         </div>
 
-        <h3 className="mt-3 text-xl font-black italic uppercase tracking-tight text-[#FAFAFA]">
+        <h3
+          id="last-chance-title"
+          className="mt-3 text-xl font-black italic uppercase tracking-tight text-[#FAFAFA]"
+        >
           Ta prépa et tes pièces sélectionnées vont être supprimées
         </h3>
-        <p className="mt-2 text-sm text-[#A1A1AA]">
+        <p className="mt-2 text-sm leading-relaxed text-[#D4D4D8]">
           Profite de <strong className="text-[#FAFAFA]">-30 % sur le 1er mois</strong>{" "}
           (soit <strong className="text-[#FAFAFA]">9,03 €</strong> au lieu de 12,90 €) pour
           débloquer tes références compatibles, les liens d&apos;achat et sauvegarder ta prépa.
@@ -46,16 +63,17 @@ export function LastChanceModal({
         <div className="mt-6 flex flex-col gap-2.5">
           <button
             type="button"
+            autoFocus
             disabled={loading}
             onClick={handleAccept}
-            className="w-full rounded-xl bg-[#EF4444] py-3.5 text-sm font-black italic uppercase tracking-wider text-[#FAFAFA] hover:bg-[#DC2626] disabled:opacity-50"
+            className="min-h-[48px] w-full rounded-xl bg-[#EF4444] py-3.5 text-sm font-black italic uppercase tracking-wider text-[#FAFAFA] transition-colors hover:bg-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] disabled:opacity-50"
           >
             {loading ? "Redirection..." : "Débloquer ma prépa et les liens (-30 %)"}
           </button>
           <button
             type="button"
             onClick={onDismissCompletely}
-            className="w-full py-2 text-xs text-[#A1A1AA] hover:text-[#FAFAFA]"
+            className="min-h-[44px] w-full rounded-xl py-2.5 text-xs font-medium text-[#D4D4D8] transition-colors hover:bg-[#09090B] hover:text-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]"
           >
             Fermer et perdre ma prépa
           </button>
