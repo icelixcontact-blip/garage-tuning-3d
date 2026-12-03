@@ -22,10 +22,10 @@ function resolveHex(zone: keyof BuildSelection, id: string): string {
   return CATALOG[zone].find((item) => item.id === id)?.colorHex ?? "#F4F4F5";
 }
 
-const SHOWCASE_PAINT_CYCLE = [
-  new THREE.Color("#F4F4F5"), // Blanc Craie
-  new THREE.Color("#6B7280"), // Gris Nardo
-  new THREE.Color("#141418"), // Noir Carbone
+const SHOWCASE_RIM_CYCLE = [
+  new THREE.Color("#18181B"), // Noir satiné
+  new THREE.Color("#D4D4D8"), // Aluminium brossé
+  new THREE.Color("#B45309"), // Bronze forgé
 ];
 
 function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
@@ -35,9 +35,9 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
   const rimMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
   const aeroMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
   const exhaustMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const underglowLightFrontRef = useRef<THREE.PointLight>(null);
-  const underglowLightCenterRef = useRef<THREE.PointLight>(null);
-  const underglowStripMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const driverDoorRef = useRef<THREE.Object3D | null>(null);
+  const driverDoorBaseYRef = useRef<number>(Math.PI / 2);
+  const underglowLightRef = useRef<THREE.PointLight>(null);
 
   const targetPaintColor = useMemo(() => new THREE.Color(), []);
   const targetRimColor = useMemo(() => new THREE.Color(), []);
@@ -66,14 +66,20 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
     return { cloned: root, normScale: scale, normOffset: offset };
   }, [scene]);
 
-  // Parcours des meshes & matériaux PBR du .glb BMW M4 Competition
+  // Ciblage matériaux PBR + détection du noeud Driver_Door pour ouverture portière
   useEffect(() => {
     const bodyMats: THREE.MeshStandardMaterial[] = [];
     const rimMats: THREE.MeshStandardMaterial[] = [];
     const aeroMats: THREE.MeshStandardMaterial[] = [];
     const exhaustMats: THREE.MeshStandardMaterial[] = [];
+    let foundDriverDoor: THREE.Object3D | null = null;
 
     cloned.traverse((obj) => {
+      if (obj.name === "Driver_Door") {
+        foundDriverDoor = obj;
+        driverDoorBaseYRef.current = obj.rotation.y;
+      }
+
       if (!(obj instanceof THREE.Mesh)) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
@@ -85,19 +91,19 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
       const mat = origMat.clone();
       const matName = (mat.name || "").toLowerCase();
 
-      // 1. Carrosserie principale (Material_692 / body_paint)
+      // 1. Carrosserie principale (Material_692)
       if (
         matName === "material_692" ||
         meshName.includes("#692_") ||
         meshName.startsWith("body_paint")
       ) {
         mat.color.set("#F4F4F5");
-        mat.metalness = 0.14;
-        mat.roughness = 0.18;
-        mat.envMapIntensity = 1.65;
+        mat.metalness = 0.12;
+        mat.roughness = 0.16;
+        mat.envMapIntensity = 1.85;
         if ("clearcoat" in mat) {
           (mat as THREE.MeshPhysicalMaterial).clearcoat = 1.0;
-          (mat as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.04;
+          (mat as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.035;
         }
         bodyMats.push(mat);
       }
@@ -109,15 +115,15 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
       ) {
         mat.color.set("#18181B");
         mat.metalness = 0.88;
-        mat.roughness = 0.24;
-        mat.envMapIntensity = 1.5;
+        mat.roughness = 0.22;
+        mat.envMapIntensity = 1.75;
         rimMats.push(mat);
       }
       // 3. Étriers de frein M (Material_773) -> Bleu Électrique #0EA5E9
       else if (matName === "material_773" || meshName.includes("brake_material #773")) {
         mat.color.set("#0EA5E9");
-        mat.metalness = 0.6;
-        mat.roughness = 0.22;
+        mat.metalness = 0.65;
+        mat.roughness = 0.2;
       }
       // 4. Kit Aéro Carbone (Material_698, spoiler, diffuser, skirt, rooffin)
       else if (
@@ -127,35 +133,35 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
         meshName.includes("rooffin") ||
         (meshName.startsWith("skirt") && meshName.includes("#694_"))
       ) {
-        mat.roughness = 0.22;
-        mat.metalness = 0.5;
-        mat.envMapIntensity = 1.45;
+        mat.roughness = 0.2;
+        mat.metalness = 0.55;
+        mat.envMapIntensity = 1.6;
         if (!mat.map) {
-          mat.color.set("#0F0F13");
+          mat.color.set("#141418");
           aeroMats.push(mat);
         }
       }
       // 5. Échappement (exhausts / exhaust muffler)
       else if (meshName.startsWith("exhaust")) {
-        mat.metalness = 0.94;
-        mat.roughness = 0.16;
-        mat.envMapIntensity = 1.6;
+        mat.metalness = 0.95;
+        mat.roughness = 0.14;
+        mat.envMapIntensity = 1.8;
         if (!mat.map) {
           exhaustMats.push(mat);
         }
       }
-      // 6. Signature LED Phares avant (DRL blancs + accent Laserlight bleu)
+      // 6. Signature LED Phares avant
       else if (
         (meshName.startsWith("headlight") || meshName.startsWith("glsslight")) &&
         (matName === "material_701" || matName === "material_716")
       ) {
         mat.color.set("#FFFFFF");
         mat.emissive = new THREE.Color("#FFFFFF");
-        mat.emissiveIntensity = 3.2;
+        mat.emissiveIntensity = 3.0;
       } else if (meshName.startsWith("headlight") && matName === "material_708") {
         mat.color.set("#0EA5E9");
         mat.emissive = new THREE.Color("#0EA5E9");
-        mat.emissiveIntensity = 2.6;
+        mat.emissiveIntensity = 2.4;
       }
       // 7. Feux arrière LED
       else if (meshName.startsWith("tailpiece") && matName === "material_739") {
@@ -170,74 +176,72 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
     rimMatsRef.current = rimMats;
     aeroMatsRef.current = aeroMats;
     exhaustMatsRef.current = exhaustMats;
+    driverDoorRef.current = foundDriverDoor;
   }, [cloned]);
 
-  // Transitions temps réel 60 FPS (Peinture, Jantes, Aéro Carbone, Halo Châssis LED)
+  // Animation temps réel 60 FPS (Jantes Step 0, Ouverture Portière Step 1, Échappement Step 2)
   useFrame(({ clock }, delta) => {
-    const step = 1 - Math.exp(-4.8 * delta);
+    const step = 1 - Math.exp(-5.0 * delta);
 
     const paintHex = resolveHex("paint", selection.paint);
     const wheelHex = resolveHex("wheels", selection.wheels);
     const diffuserHex = resolveHex("diffuser", selection.diffuser);
     const exhaustHex = resolveHex("exhaust", selection.exhaust);
 
-    // 1. Peinture carrosserie
-    if (mode === "showcase" && showcaseStep === 0) {
-      const idx = Math.floor(clock.getElapsedTime() / 1.6) % SHOWCASE_PAINT_CYCLE.length;
-      targetPaintColor.copy(SHOWCASE_PAINT_CYCLE[idx]);
-    } else if (mode === "showcase") {
-      targetPaintColor.set("#F4F4F5");
-    } else {
-      targetPaintColor.set(paintHex);
-    }
+    // 1. Peinture carrosserie (Blanc Craie pur en vitrine pour faire ressortir les lignes de la M4)
+    targetPaintColor.set(mode === "showcase" ? "#F4F4F5" : paintHex);
     for (const mat of bodyMatsRef.current) {
       mat.color.lerp(targetPaintColor, step);
     }
 
-    // 2. Jantes
-    targetRimColor.set(mode === "showcase" ? "#18181B" : wheelHex);
+    // 2. Étape 01 : Simulation de choix de jantes (cycle de finition sur les roues en vitrine Step 0)
+    if (mode === "showcase" && showcaseStep === 0) {
+      const idx = Math.floor(clock.getElapsedTime() / 1.8) % SHOWCASE_RIM_CYCLE.length;
+      targetRimColor.copy(SHOWCASE_RIM_CYCLE[idx]);
+    } else if (mode === "showcase") {
+      targetRimColor.set("#27272A");
+    } else {
+      targetRimColor.set(wheelHex);
+    }
     for (const mat of rimMatsRef.current) {
       mat.color.lerp(targetRimColor, step);
     }
 
-    // 3. Kit Aéro Carbone
-    targetAeroColor.set(mode === "showcase" ? "#09090B" : diffuserHex);
+    // 3. Étape 02 : Ouverture progressive de la portière conducteur autour de sa charnière
+    if (driverDoorRef.current) {
+      const baseRotY = driverDoorBaseYRef.current;
+      const targetDoorRotY =
+        mode === "showcase" && showcaseStep === 1 ? baseRotY - 0.78 : baseRotY;
+      driverDoorRef.current.rotation.y = THREE.MathUtils.lerp(
+        driverDoorRef.current.rotation.y,
+        targetDoorRotY,
+        step
+      );
+    }
+
+    // 4. Kit Aéro & Échappement (Étape 03 met en valeur la finition des sorties)
+    targetAeroColor.set(mode === "showcase" ? "#141418" : diffuserHex);
     for (const mat of aeroMatsRef.current) {
       mat.color.lerp(targetAeroColor, step);
     }
 
-    // 4. Échappement
-    targetExhaustColor.set(mode === "showcase" ? "#38BDF8" : exhaustHex);
+    if (mode === "showcase" && showcaseStep === 2) {
+      const t = (Math.sin(clock.getElapsedTime() * 2.5) + 1) * 0.5;
+      targetExhaustColor.set("#E4E4E7").lerp(new THREE.Color("#38BDF8"), t * 0.65);
+    } else {
+      targetExhaustColor.set(mode === "showcase" ? "#E4E4E7" : exhaustHex);
+    }
     for (const mat of exhaustMatsRef.current) {
       mat.color.lerp(targetExhaustColor, step);
     }
 
-    // 5. Halo lumineux Bleu Électrique (#0EA5E9) sous bas de caisse & lame avant
-    const pulse =
-      mode === "showcase" && showcaseStep === 3
-        ? 1.2 + Math.sin(clock.getElapsedTime() * 4.5) * 0.55
-        : selection.exhaust === "exh-led-blue" || mode === "showcase"
-        ? 1.0
-        : 0.2;
-
-    if (underglowLightCenterRef.current) {
-      underglowLightCenterRef.current.intensity = THREE.MathUtils.lerp(
-        underglowLightCenterRef.current.intensity,
-        pulse * 16,
-        step
-      );
-    }
-    if (underglowLightFrontRef.current) {
-      underglowLightFrontRef.current.intensity = THREE.MathUtils.lerp(
-        underglowLightFrontRef.current.intensity,
-        pulse * 12,
-        step
-      );
-    }
-    if (underglowStripMatRef.current) {
-      underglowStripMatRef.current.opacity = THREE.MathUtils.lerp(
-        underglowStripMatRef.current.opacity,
-        Math.min(0.92, pulse * 0.75),
+    // 5. Halo sous caisse diffus et fondu (sans aucun rectangle géométrique)
+    if (underglowLightRef.current) {
+      const targetIntensity =
+        selection.exhaust === "exh-led-blue" || mode === "showcase" ? 9.5 : 2.0;
+      underglowLightRef.current.intensity = THREE.MathUtils.lerp(
+        underglowLightRef.current.intensity,
+        targetIntensity,
         step
       );
     }
@@ -249,38 +253,15 @@ function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
         <primitive object={cloned} />
       </group>
 
-      {/* Halo Bleu Électrique (#0EA5E9) sous bas de caisse et lame avant */}
+      {/* Halo bleu électrique diffus et naturel sous le châssis (zéro rectangle rigide) */}
       <pointLight
-        ref={underglowLightCenterRef}
-        position={[0, 0.11, 0]}
+        ref={underglowLightRef}
+        position={[0, 0.14, 0.1]}
         color="#0EA5E9"
-        intensity={16}
-        distance={4.6}
+        intensity={9.5}
+        distance={3.8}
         decay={2}
       />
-      <pointLight
-        ref={underglowLightFrontRef}
-        position={[0, 0.1, 1.75]}
-        color="#38BDF8"
-        intensity={12}
-        distance={3.2}
-        decay={2}
-      />
-
-      {/* Néons LED sous bas de caisse gauche/droite et lame avant */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0.12]}>
-        <planeGeometry args={[1.88, 4.18]} />
-        <meshBasicMaterial
-          ref={underglowStripMatRef}
-          color="#0EA5E9"
-          transparent
-          opacity={0.75}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0.08]}>
-        <planeGeometry args={[1.52, 3.68]} />
-        <meshBasicMaterial color="#09090B" />
-      </mesh>
     </group>
   );
 }

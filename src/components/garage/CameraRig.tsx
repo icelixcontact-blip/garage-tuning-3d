@@ -22,8 +22,8 @@ export function CameraRig({ mode, activeZone, showcaseStep }: CameraRigProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
   const isAnimating = useRef(true);
-  const goalPos = useRef(new THREE.Vector3(4.2, 1.48, 4.4));
-  const goalTarget = useRef(new THREE.Vector3(0, 0.48, 0));
+  const goalPos = useRef(new THREE.Vector3(...SHOWCASE_STEPS[0].cameraPos));
+  const goalTarget = useRef(new THREE.Vector3(...SHOWCASE_STEPS[0].cameraTarget));
 
   useEffect(() => {
     if (mode === "showcase") {
@@ -42,12 +42,12 @@ export function CameraRig({ mode, activeZone, showcaseStep }: CameraRigProps) {
   useFrame((_, delta) => {
     if (!controlsRef.current) return;
     if (isAnimating.current) {
-      const step = 1 - Math.exp(-4.2 * delta);
+      const step = 1 - Math.exp(-4.5 * delta);
       camera.position.lerp(goalPos.current, step);
       controlsRef.current.target.lerp(goalTarget.current, step);
       if (
-        camera.position.distanceTo(goalPos.current) < 0.03 &&
-        controlsRef.current.target.distanceTo(goalTarget.current) < 0.03
+        camera.position.distanceTo(goalPos.current) < 0.02 &&
+        controlsRef.current.target.distanceTo(goalTarget.current) < 0.02
       ) {
         isAnimating.current = false;
       }
@@ -59,13 +59,12 @@ export function CameraRig({ mode, activeZone, showcaseStep }: CameraRigProps) {
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      autoRotate={mode === "showcase" && showcaseStep === 0 && !isAnimating.current}
-      autoRotateSpeed={0.45}
+      autoRotate={false}
       enableZoom={mode === "configure"}
       enablePan={false}
       enableDamping
       dampingFactor={0.07}
-      minDistance={1.9}
+      minDistance={1.85}
       maxDistance={8.5}
       minPolarAngle={0.25}
       maxPolarAngle={Math.PI / 2 - 0.05}

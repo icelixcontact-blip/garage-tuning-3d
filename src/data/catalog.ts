@@ -1,5 +1,5 @@
 export type CameraZone = "paint" | "wheels" | "diffuser" | "exhaust";
-export type ShowcaseStep = 0 | 1 | 2 | 3;
+export type ShowcaseStep = 0 | 1 | 2;
 
 export interface PartOption {
   id: string;
@@ -38,39 +38,30 @@ export const SHOWCASE_STEPS: {
 }[] = [
   {
     step: 0,
-    shortLabel: "01 • Peinture",
-    hudTitle: "PEINTURE • BLANC CRAIE / NARDO / CARBONE",
-    hudSub: "Vernis haute brillance • Rendu temps réel",
-    cumulativeBudget: 690,
-    cameraPos: [4.2, 1.48, 4.4],
-    cameraTarget: [0, 0.48, 0],
+    shortLabel: "01 • Jantes & Roues",
+    hudTitle: "JANTES • FINITION & STYLE",
+    hudSub: "Alliage forgé 19\" • Simulation de teinte en direct (+ 1 450 €)",
+    cumulativeBudget: 1450,
+    cameraPos: [2.45, 0.68, 2.15],
+    cameraTarget: [0.75, 0.36, 1.15],
   },
   {
     step: 1,
-    shortLabel: "02 • Jantes",
-    hudTitle: "JANTES 19\" • STYLE FORGÉ NOIR",
-    hudSub: "+ 1 450 € estimés • Compatibilité validée",
-    cumulativeBudget: 1450,
-    cameraPos: [-2.35, 0.62, 1.85],
-    cameraTarget: [-0.88, 0.35, 1.32],
+    shortLabel: "02 • Portière",
+    hudTitle: "PORTIÈRE & HABITACLE",
+    hudSub: "Ouverture temps réel • Finition Carbone & Alcantara (+ 2 300 €)",
+    cumulativeBudget: 2300,
+    cameraPos: [2.75, 1.12, 0.55],
+    cameraTarget: [0.25, 0.58, 0.05],
   },
   {
     step: 2,
-    shortLabel: "03 • Aéro Carbone",
-    hudTitle: "PACK AÉRO CARBONE • COMPATIBILITÉ VALIDÉE",
-    hudSub: "+ 2 100 € estimés • Lame avant, bas de caisse & aileron GT",
-    cumulativeBudget: 3550,
-    cameraPos: [2.7, 0.58, 3.2],
-    cameraTarget: [0, 0.36, 0.6],
-  },
-  {
-    step: 3,
-    shortLabel: "04 • Éclairage LED",
-    hudTitle: "ÉCLAIRAGE CHÂSSIS LED",
-    hudSub: "+ 290 € estimés • Halo sous caisse Bleu Électrique",
-    cumulativeBudget: 3840,
-    cameraPos: [3.6, 0.72, 3.8],
-    cameraTarget: [0, 0.22, 0.2],
+    shortLabel: "03 • Échappement",
+    hudTitle: "ÉCHAPPEMENT • COMPATIBILITÉ MODÈLE",
+    hudSub: "Quad sorties sport • Chiffrage instantané (+ 3 450 €)",
+    cumulativeBudget: 3450,
+    cameraPos: [-1.45, 0.58, -3.35],
+    cameraTarget: [0, 0.3, -1.95],
   },
 ];
 
@@ -80,13 +71,13 @@ export const CAMERA_PRESETS: Record<
 > = {
   paint: {
     label: "Peinture",
-    position: [4.2, 1.5, 4.35],
-    target: [0, 0.5, 0],
+    position: [4.1, 1.45, 4.25],
+    target: [0, 0.48, 0],
   },
   wheels: {
     label: "Jantes",
-    position: [-2.45, 0.65, 1.8],
-    target: [-0.88, 0.35, 1.32],
+    position: [2.35, 0.62, 1.9],
+    target: [0.82, 0.35, 1.25],
   },
   diffuser: {
     label: "Aéro Carbone",
@@ -94,9 +85,9 @@ export const CAMERA_PRESETS: Record<
     target: [0, 0.35, -1.85],
   },
   exhaust: {
-    label: "Éclairage & Ligne",
-    position: [-0.95, 0.5, -3.1],
-    target: [-0.42, 0.25, -1.95],
+    label: "Échappement",
+    position: [-1.35, 0.54, -3.25],
+    target: [-0.25, 0.28, -1.95],
   },
 };
 
@@ -195,7 +186,7 @@ export const CATALOG: Record<CameraZone, PartOption[]> = {
       finish: "Anthracite usine",
       size: "19 pouces",
       price: 0,
-      colorHex: "#3F3F46",
+      colorHex: "#52525B",
       compatibleModels: ALL_CARS,
       proDetails: { exactName: "Set Jantes Origine 19\"", brand: "OEM", ref: "OEM-19", buyUrl: "https://example.com/oem" },
     },
@@ -206,7 +197,7 @@ export const CATALOG: Record<CameraZone, PartOption[]> = {
       finish: "Bronze satiné",
       size: "20 pouces",
       price: 1890,
-      colorHex: "#A16207",
+      colorHex: "#B45309",
       compatibleModels: ALL_CARS,
       proDetails: { exactName: "Jantes Monoblock Y-Spoke", brand: "BBS", ref: "CI-R-20", buyUrl: "https://example.com/bbs-cir" },
     },
@@ -217,7 +208,7 @@ export const CATALOG: Record<CameraZone, PartOption[]> = {
       finish: "Aluminium brossé",
       size: "20 pouces",
       price: 2290,
-      colorHex: "#D4D4D8",
+      colorHex: "#E4E4E7",
       compatibleModels: ALL_CARS,
       proDetails: { exactName: "Jantes FlowForm 20\"", brand: "HRE", ref: "FF10-20", buyUrl: "https://example.com/hre-ff10" },
     },
@@ -273,10 +264,10 @@ export const CATALOG: Record<CameraZone, PartOption[]> = {
       id: "exh-inox",
       style: "Quad sport",
       material: "Inox",
-      finish: "Noir brossé",
+      finish: "Acier brossé",
       size: "100 mm • Valves",
       price: 1150,
-      colorHex: "#D4D4D8",
+      colorHex: "#E4E4E7",
       compatibleModels: ALL_CARS,
       proDetails: { exactName: "Demi-ligne Inox à Valves", brand: "Milltek", ref: "SSX-442", buyUrl: "https://example.com/milltek" },
     },
@@ -300,7 +291,7 @@ export const DEFAULT_SELECTION: BuildSelection = {
   paint: "paint-chalk",
   wheels: "wheel-forged-dark",
   diffuser: "diff-carbon",
-  exhaust: "exh-led-blue",
+  exhaust: "exh-inox",
 };
 
 export function getSelectedParts(selection: BuildSelection) {
