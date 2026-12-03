@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
+import React, { Suspense, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -23,419 +23,274 @@ function resolveHex(zone: keyof BuildSelection, id: string): string {
 }
 
 const SHOWCASE_PAINT_CYCLE = [
-  new THREE.Color("#F4F4F5"),
-  new THREE.Color("#6B7280"),
-  new THREE.Color("#18181B"),
+  new THREE.Color("#F4F4F5"), // Blanc Craie
+  new THREE.Color("#6B7280"), // Gris Nardo
+  new THREE.Color("#141418"), // Noir Carbone
 ];
 
-function GLBCar({ car, selection }: CarModelProps) {
+function RealM4Model({ car, selection, mode, showcaseStep }: CarModelProps) {
   const { scene } = useGLTF(car.modelPath, "/draco/");
-  const cloned = useMemo(() => scene.clone(true), [scene]);
 
-  const paintHex = resolveHex("paint", selection.paint);
-  const wheelHex = resolveHex("wheels", selection.wheels);
-  const diffuserHex = resolveHex("diffuser", selection.diffuser);
-  const exhaustHex = resolveHex("exhaust", selection.exhaust);
+  const bodyMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const rimMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const aeroMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const exhaustMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const underglowLightFrontRef = useRef<THREE.PointLight>(null);
+  const underglowLightCenterRef = useRef<THREE.PointLight>(null);
+  const underglowStripMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
+  const targetPaintColor = useMemo(() => new THREE.Color(), []);
+  const targetRimColor = useMemo(() => new THREE.Color(), []);
+  const targetAeroColor = useMemo(() => new THREE.Color(), []);
+  const targetExhaustColor = useMemo(() => new THREE.Color(), []);
+
+  // Centrage automatique Box3 (X=0, Z=0), pneus posés à Y=0, longueur normalisée ~4.7 unités
+  const { cloned, normScale, normOffset } = useMemo(() => {
+    const root = scene.clone(true);
+    root.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = 4.7 / maxDim;
+    const offset: [number, number, number] = [
+      -center.x * scale,
+      -box.min.y * scale,
+      -center.z * scale,
+    ];
+
+    return { cloned: root, normScale: scale, normOffset: offset };
+  }, [scene]);
+
+  // Parcours des meshes & matériaux PBR du .glb BMW M4 Competition
   useEffect(() => {
+    const bodyMats: THREE.MeshStandardMaterial[] = [];
+    const rimMats: THREE.MeshStandardMaterial[] = [];
+    const aeroMats: THREE.MeshStandardMaterial[] = [];
+    const exhaustMats: THREE.MeshStandardMaterial[] = [];
+
     cloned.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
 
-      const name = obj.name.toLowerCase();
-      const mat = (obj.material as THREE.MeshStandardMaterial).clone();
+      const meshName = obj.name.toLowerCase();
+      const origMat = obj.material as THREE.MeshStandardMaterial;
+      if (!origMat) return;
 
-      if (name.startsWith("body_paint")) {
-        mat.color.set(paintHex);
-        mat.metalness = 0.12;
-        mat.roughness = 0.2;
-      } else if (name.startsWith("wheel_")) {
-        mat.color.set(wheelHex);
-        mat.metalness = 0.85;
-        mat.roughness = 0.28;
-      } else if (name.startsWith("diffuser")) {
-        mat.color.set(diffuserHex);
-        mat.roughness = 0.35;
-      } else if (name.startsWith("exhaust")) {
-        mat.color.set(exhaustHex);
-        mat.metalness = 0.95;
-        mat.roughness = 0.14;
+      const mat = origMat.clone();
+      const matName = (mat.name || "").toLowerCase();
+
+      // 1. Carrosserie principale (Material_692 / body_paint)
+      if (
+        matName === "material_692" ||
+        meshName.includes("#692_") ||
+        meshName.startsWith("body_paint")
+      ) {
+        mat.color.set("#F4F4F5");
+        mat.metalness = 0.14;
+        mat.roughness = 0.18;
+        mat.envMapIntensity = 1.65;
+        if ("clearcoat" in mat) {
+          (mat as THREE.MeshPhysicalMaterial).clearcoat = 1.0;
+          (mat as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.04;
+        }
+        bodyMats.push(mat);
       }
+      // 2. Jantes (Material_753 / Rim*)
+      else if (
+        matName === "material_753" ||
+        meshName.startsWith("rim") ||
+        meshName.startsWith("wheel_")
+      ) {
+        mat.color.set("#18181B");
+        mat.metalness = 0.88;
+        mat.roughness = 0.24;
+        mat.envMapIntensity = 1.5;
+        rimMats.push(mat);
+      }
+      // 3. Étriers de frein M (Material_773) -> Bleu Électrique #0EA5E9
+      else if (matName === "material_773" || meshName.includes("brake_material #773")) {
+        mat.color.set("#0EA5E9");
+        mat.metalness = 0.6;
+        mat.roughness = 0.22;
+      }
+      // 4. Kit Aéro Carbone (Material_698, spoiler, diffuser, skirt, rooffin)
+      else if (
+        matName === "material_698" ||
+        meshName.includes("diffuser") ||
+        meshName.includes("spoiler") ||
+        meshName.includes("rooffin") ||
+        (meshName.startsWith("skirt") && meshName.includes("#694_"))
+      ) {
+        mat.roughness = 0.22;
+        mat.metalness = 0.5;
+        mat.envMapIntensity = 1.45;
+        if (!mat.map) {
+          mat.color.set("#0F0F13");
+          aeroMats.push(mat);
+        }
+      }
+      // 5. Échappement (exhausts / exhaust muffler)
+      else if (meshName.startsWith("exhaust")) {
+        mat.metalness = 0.94;
+        mat.roughness = 0.16;
+        mat.envMapIntensity = 1.6;
+        if (!mat.map) {
+          exhaustMats.push(mat);
+        }
+      }
+      // 6. Signature LED Phares avant (DRL blancs + accent Laserlight bleu)
+      else if (
+        (meshName.startsWith("headlight") || meshName.startsWith("glsslight")) &&
+        (matName === "material_701" || matName === "material_716")
+      ) {
+        mat.color.set("#FFFFFF");
+        mat.emissive = new THREE.Color("#FFFFFF");
+        mat.emissiveIntensity = 3.2;
+      } else if (meshName.startsWith("headlight") && matName === "material_708") {
+        mat.color.set("#0EA5E9");
+        mat.emissive = new THREE.Color("#0EA5E9");
+        mat.emissiveIntensity = 2.6;
+      }
+      // 7. Feux arrière LED
+      else if (meshName.startsWith("tailpiece") && matName === "material_739") {
+        mat.emissive = new THREE.Color("#FF1738");
+        mat.emissiveIntensity = 3.2;
+      }
+
       obj.material = mat;
     });
-  }, [cloned, paintHex, wheelHex, diffuserHex, exhaustHex]);
 
-  return <primitive object={cloned} />;
-}
+    bodyMatsRef.current = bodyMats;
+    rimMatsRef.current = rimMats;
+    aeroMatsRef.current = aeroMats;
+    exhaustMatsRef.current = exhaustMats;
+  }, [cloned]);
 
-function WheelAssembly({
-  name,
-  position,
-  isLeft,
-  rimColor,
-  spokeCount,
-}: {
-  name: string;
-  position: [number, number, number];
-  isLeft: boolean;
-  rimColor: string;
-  spokeCount: number;
-}) {
-  const outerX = isLeft ? 0.11 : -0.11;
-  const spokes = useMemo(
-    () => Array.from({ length: spokeCount }, (_, i) => (i * Math.PI * 2) / spokeCount),
-    [spokeCount]
-  );
-
-  return (
-    <group name={name} position={position}>
-      <mesh rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.35, 0.35, 0.27, 36]} />
-        <meshStandardMaterial color="#0F0F12" roughness={0.85} metalness={0.08} />
-      </mesh>
-      <mesh position={[outerX * 0.65, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.255, 0.255, 0.13, 32]} />
-        <meshStandardMaterial color={rimColor} metalness={0.85} roughness={0.28} />
-      </mesh>
-      <mesh position={[outerX * 0.25, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.19, 0.19, 0.04, 24]} />
-        <meshStandardMaterial color="#71717A" metalness={0.85} roughness={0.3} />
-      </mesh>
-      <mesh position={[outerX * 0.35, 0.06, -0.11]}>
-        <boxGeometry args={[0.06, 0.11, 0.07]} />
-        <meshStandardMaterial color="#0EA5E9" metalness={0.5} roughness={0.25} />
-      </mesh>
-      <group position={[outerX, 0, 0]}>
-        <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.055, 0.055, 0.03, 16]} />
-          <meshStandardMaterial color={rimColor} metalness={0.9} roughness={0.22} />
-        </mesh>
-        {spokes.map((angle, idx) => (
-          <mesh
-            key={idx}
-            position={[0, Math.sin(angle) * 0.125, Math.cos(angle) * 0.125]}
-            rotation={[angle, 0, 0]}
-          >
-            <boxGeometry args={[0.022, 0.024, 0.23]} />
-            <meshStandardMaterial color={rimColor} metalness={0.9} roughness={0.22} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  );
-}
-
-function SculptedM4Car({ car, selection, mode, showcaseStep }: CarModelProps) {
-  const paintMatRef = useRef<THREE.MeshPhysicalMaterial>(null);
-  const underglowLightRef = useRef<THREE.PointLight>(null);
-  const underglowMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const targetColor = useMemo(() => new THREE.Color(), []);
-
-  const paintHex = resolveHex("paint", selection.paint);
-  const wheelHex = resolveHex("wheels", selection.wheels);
-  const diffuserHex = resolveHex("diffuser", selection.diffuser);
-  const exhaustHex = resolveHex("exhaust", selection.exhaust);
-
-  const spokeCount =
-    selection.wheels === "wheel-stock"
-      ? 5
-      : selection.wheels === "wheel-bronze"
-      ? 7
-      : 10;
-
-  const finCount =
-    selection.diffuser === "diff-stock"
-      ? 2
-      : selection.diffuser === "diff-abs"
-      ? 3
-      : 5;
-
+  // Transitions temps réel 60 FPS (Peinture, Jantes, Aéro Carbone, Halo Châssis LED)
   useFrame(({ clock }, delta) => {
-    const step = 1 - Math.exp(-4.5 * delta);
+    const step = 1 - Math.exp(-4.8 * delta);
 
-    if (paintMatRef.current) {
-      if (mode === "showcase" && showcaseStep === 0) {
-        const idx = Math.floor(clock.getElapsedTime() / 1.6) % SHOWCASE_PAINT_CYCLE.length;
-        targetColor.copy(SHOWCASE_PAINT_CYCLE[idx]);
-      } else if (mode === "showcase") {
-        targetColor.set("#F4F4F5");
-      } else {
-        targetColor.set(paintHex);
-      }
-      paintMatRef.current.color.lerp(targetColor, step);
+    const paintHex = resolveHex("paint", selection.paint);
+    const wheelHex = resolveHex("wheels", selection.wheels);
+    const diffuserHex = resolveHex("diffuser", selection.diffuser);
+    const exhaustHex = resolveHex("exhaust", selection.exhaust);
+
+    // 1. Peinture carrosserie
+    if (mode === "showcase" && showcaseStep === 0) {
+      const idx = Math.floor(clock.getElapsedTime() / 1.6) % SHOWCASE_PAINT_CYCLE.length;
+      targetPaintColor.copy(SHOWCASE_PAINT_CYCLE[idx]);
+    } else if (mode === "showcase") {
+      targetPaintColor.set("#F4F4F5");
+    } else {
+      targetPaintColor.set(paintHex);
+    }
+    for (const mat of bodyMatsRef.current) {
+      mat.color.lerp(targetPaintColor, step);
     }
 
+    // 2. Jantes
+    targetRimColor.set(mode === "showcase" ? "#18181B" : wheelHex);
+    for (const mat of rimMatsRef.current) {
+      mat.color.lerp(targetRimColor, step);
+    }
+
+    // 3. Kit Aéro Carbone
+    targetAeroColor.set(mode === "showcase" ? "#09090B" : diffuserHex);
+    for (const mat of aeroMatsRef.current) {
+      mat.color.lerp(targetAeroColor, step);
+    }
+
+    // 4. Échappement
+    targetExhaustColor.set(mode === "showcase" ? "#38BDF8" : exhaustHex);
+    for (const mat of exhaustMatsRef.current) {
+      mat.color.lerp(targetExhaustColor, step);
+    }
+
+    // 5. Halo lumineux Bleu Électrique (#0EA5E9) sous bas de caisse & lame avant
     const pulse =
       mode === "showcase" && showcaseStep === 3
-        ? 1.15 + Math.sin(clock.getElapsedTime() * 4.5) * 0.55
+        ? 1.2 + Math.sin(clock.getElapsedTime() * 4.5) * 0.55
         : selection.exhaust === "exh-led-blue" || mode === "showcase"
         ? 1.0
-        : 0.15;
+        : 0.2;
 
-    if (underglowLightRef.current) {
-      underglowLightRef.current.intensity = THREE.MathUtils.lerp(
-        underglowLightRef.current.intensity,
-        pulse * 14,
+    if (underglowLightCenterRef.current) {
+      underglowLightCenterRef.current.intensity = THREE.MathUtils.lerp(
+        underglowLightCenterRef.current.intensity,
+        pulse * 16,
         step
       );
     }
-    if (underglowMatRef.current) {
-      underglowMatRef.current.opacity = THREE.MathUtils.lerp(
-        underglowMatRef.current.opacity,
-        Math.min(0.95, pulse * 0.72),
+    if (underglowLightFrontRef.current) {
+      underglowLightFrontRef.current.intensity = THREE.MathUtils.lerp(
+        underglowLightFrontRef.current.intensity,
+        pulse * 12,
+        step
+      );
+    }
+    if (underglowStripMatRef.current) {
+      underglowStripMatRef.current.opacity = THREE.MathUtils.lerp(
+        underglowStripMatRef.current.opacity,
+        Math.min(0.92, pulse * 0.75),
         step
       );
     }
   });
 
-  const bodyGeometry = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(-2.1, 0.21);
-    shape.lineTo(2.08, 0.19);
-    shape.quadraticCurveTo(2.22, 0.34, 2.06, 0.5);
-    shape.lineTo(1.08, 0.67);
-    shape.lineTo(0.34, 1.07);
-    shape.quadraticCurveTo(-0.24, 1.14, -0.84, 1.03);
-    shape.lineTo(-1.84, 0.72);
-    shape.lineTo(-2.14, 0.62);
-    shape.lineTo(-2.16, 0.3);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.68,
-      bevelEnabled: true,
-      bevelThickness: 0.1,
-      bevelSize: 0.08,
-      bevelSegments: 5,
-    });
-    geo.translate(0, 0, -0.84);
-    geo.rotateY(Math.PI / 2);
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  const cabinGlassGeometry = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(0.9, 0.68);
-    shape.lineTo(0.32, 1.02);
-    shape.quadraticCurveTo(-0.22, 1.08, -0.78, 0.99);
-    shape.lineTo(-1.64, 0.72);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.34,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.03,
-      bevelSegments: 3,
-    });
-    geo.translate(0, 0, -0.67);
-    geo.rotateY(Math.PI / 2);
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  const fins = useMemo(
-    () =>
-      Array.from({ length: finCount }, (_, i) => {
-        const t = (i / (finCount - 1)) * 2 - 1;
-        return t * 0.56;
-      }),
-    [finCount]
-  );
-
   return (
     <group scale={car.bodyScale}>
-      <mesh name="body_paint" geometry={bodyGeometry} castShadow receiveShadow>
-        <meshPhysicalMaterial
-          ref={paintMatRef}
-          color={paintHex}
-          metalness={0.1}
-          roughness={0.2}
-          clearcoat={1}
-          clearcoatRoughness={0.06}
-        />
-      </mesh>
-
-      <mesh geometry={cabinGlassGeometry}>
-        <meshPhysicalMaterial
-          color="#09090B"
-          metalness={0.85}
-          roughness={0.08}
-          clearcoat={1}
-        />
-      </mesh>
-
-      <mesh position={[0.38, 0.63, 1.42]} rotation={[0.14, 0, 0]}>
-        <boxGeometry args={[0.26, 0.02, 0.36]} />
-        <meshStandardMaterial color="#121215" roughness={0.3} metalness={0.5} />
-      </mesh>
-      <mesh position={[-0.38, 0.63, 1.42]} rotation={[0.14, 0, 0]}>
-        <boxGeometry args={[0.26, 0.02, 0.36]} />
-        <meshStandardMaterial color="#121215" roughness={0.3} metalness={0.5} />
-      </mesh>
-
-      <mesh position={[0.18, 0.35, 2.15]}>
-        <boxGeometry args={[0.28, 0.25, 0.05]} />
-        <meshStandardMaterial color="#09090B" roughness={0.35} metalness={0.5} />
-      </mesh>
-      <mesh position={[-0.18, 0.35, 2.15]}>
-        <boxGeometry args={[0.28, 0.25, 0.05]} />
-        <meshStandardMaterial color="#09090B" roughness={0.35} metalness={0.5} />
-      </mesh>
-      <mesh position={[0.64, 0.28, 2.12]}>
-        <boxGeometry args={[0.34, 0.14, 0.05]} />
-        <meshStandardMaterial color="#09090B" roughness={0.4} />
-      </mesh>
-      <mesh position={[-0.64, 0.28, 2.12]}>
-        <boxGeometry args={[0.34, 0.14, 0.05]} />
-        <meshStandardMaterial color="#09090B" roughness={0.4} />
-      </mesh>
-
-      <mesh position={[0, 0.17, 2.12]} castShadow>
-        <boxGeometry args={[1.88, 0.038, 0.28]} />
-        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
-      </mesh>
-      <mesh position={[0.92, 0.26, 1.98]} rotation={[0, 0.25, -0.2]}>
-        <boxGeometry args={[0.08, 0.07, 0.22]} />
-        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
-      </mesh>
-      <mesh position={[-0.92, 0.26, 1.98]} rotation={[0, -0.25, 0.2]}>
-        <boxGeometry args={[0.08, 0.07, 0.22]} />
-        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
-      </mesh>
-      <mesh position={[0.92, 0.18, 0]} castShadow>
-        <boxGeometry args={[0.09, 0.045, 2.18]} />
-        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
-      </mesh>
-      <mesh position={[-0.92, 0.18, 0]} castShadow>
-        <boxGeometry args={[0.09, 0.045, 2.18]} />
-        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
-      </mesh>
-
-      <group position={[0.64, 0.44, 2.12]}>
-        <mesh position={[-0.08, 0, 0]}>
-          <boxGeometry args={[0.14, 0.032, 0.05]} />
-          <meshBasicMaterial color="#FFFFFF" />
-        </mesh>
-        <mesh position={[0.09, 0.01, -0.01]}>
-          <boxGeometry args={[0.14, 0.032, 0.05]} />
-          <meshBasicMaterial color="#FFFFFF" />
-        </mesh>
-      </group>
-      <group position={[-0.64, 0.44, 2.12]}>
-        <mesh position={[0.08, 0, 0]}>
-          <boxGeometry args={[0.14, 0.032, 0.05]} />
-          <meshBasicMaterial color="#FFFFFF" />
-        </mesh>
-        <mesh position={[-0.09, 0.01, -0.01]}>
-          <boxGeometry args={[0.14, 0.032, 0.05]} />
-          <meshBasicMaterial color="#FFFFFF" />
-        </mesh>
-      </group>
-      <mesh position={[0, 0.54, -2.18]}>
-        <boxGeometry args={[1.64, 0.04, 0.04]} />
-        <meshBasicMaterial color="#F43F5E" />
-      </mesh>
-
-      {car.hasWing && (
-        <group position={[0, 0.9, -1.96]}>
-          <mesh position={[0.5, -0.11, 0]}>
-            <boxGeometry args={[0.035, 0.24, 0.16]} />
-            <meshStandardMaterial color="#0F0F13" metalness={0.5} roughness={0.3} />
-          </mesh>
-          <mesh position={[-0.5, -0.11, 0]}>
-            <boxGeometry args={[0.035, 0.24, 0.16]} />
-            <meshStandardMaterial color="#0F0F13" metalness={0.5} roughness={0.3} />
-          </mesh>
-          <mesh castShadow>
-            <boxGeometry args={[1.72, 0.035, 0.27]} />
-            <meshStandardMaterial color={diffuserHex} metalness={0.45} roughness={0.28} />
-          </mesh>
-          <mesh position={[0.86, 0, 0]}>
-            <boxGeometry args={[0.025, 0.12, 0.3]} />
-            <meshStandardMaterial color="#0F0F13" metalness={0.45} roughness={0.3} />
-          </mesh>
-          <mesh position={[-0.86, 0, 0]}>
-            <boxGeometry args={[0.025, 0.12, 0.3]} />
-            <meshStandardMaterial color="#0F0F13" metalness={0.45} roughness={0.3} />
-          </mesh>
-        </group>
-      )}
-
-      <WheelAssembly name="wheel_fl" position={[0.88, 0.35, 1.32]} isLeft={true} rimColor={wheelHex} spokeCount={spokeCount} />
-      <WheelAssembly name="wheel_fr" position={[-0.88, 0.35, 1.32]} isLeft={false} rimColor={wheelHex} spokeCount={spokeCount} />
-      <WheelAssembly name="wheel_rl" position={[0.9, 0.35, -1.3]} isLeft={true} rimColor={wheelHex} spokeCount={spokeCount} />
-      <WheelAssembly name="wheel_rr" position={[-0.9, 0.35, -1.3]} isLeft={false} rimColor={wheelHex} spokeCount={spokeCount} />
-
-      <group name="diffuser" position={[0, 0.22, -2.12]}>
-        <mesh castShadow>
-          <boxGeometry args={[1.54, 0.11, 0.2]} />
-          <meshStandardMaterial color={diffuserHex} metalness={0.35} roughness={0.32} />
-        </mesh>
-        {fins.map((x, idx) => (
-          <mesh key={idx} position={[x, -0.02, -0.06]} castShadow>
-            <boxGeometry args={[0.03, 0.13, 0.22]} />
-            <meshStandardMaterial color={diffuserHex} metalness={0.45} roughness={0.28} />
-          </mesh>
-        ))}
+      <group position={normOffset} scale={normScale}>
+        <primitive object={cloned} />
       </group>
 
-      <group name="exhaust">
-        {[-0.62, -0.46, 0.46, 0.62].map((x, idx) => (
-          <mesh key={idx} position={[x, 0.24, -2.22]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.055, 0.055, 0.14, 20]} />
-            <meshStandardMaterial color={exhaustHex} metalness={0.96} roughness={0.14} />
-          </mesh>
-        ))}
-      </group>
-
+      {/* Halo Bleu Électrique (#0EA5E9) sous bas de caisse et lame avant */}
       <pointLight
-        ref={underglowLightRef}
-        position={[0, 0.12, 0.15]}
+        ref={underglowLightCenterRef}
+        position={[0, 0.11, 0]}
         color="#0EA5E9"
-        intensity={14}
-        distance={4.8}
+        intensity={16}
+        distance={4.6}
         decay={2}
       />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.05]}>
-        <planeGeometry args={[1.95, 4.15]} />
+      <pointLight
+        ref={underglowLightFrontRef}
+        position={[0, 0.1, 1.75]}
+        color="#38BDF8"
+        intensity={12}
+        distance={3.2}
+        decay={2}
+      />
+
+      {/* Néons LED sous bas de caisse gauche/droite et lame avant */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0.12]}>
+        <planeGeometry args={[1.88, 4.18]} />
         <meshBasicMaterial
-          ref={underglowMatRef}
+          ref={underglowStripMatRef}
           color="#0EA5E9"
           transparent
-          opacity={0.72}
+          opacity={0.75}
         />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, 0.05]}>
-        <planeGeometry args={[1.55, 3.65]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0.08]}>
+        <planeGeometry args={[1.52, 3.68]} />
         <meshBasicMaterial color="#09090B" />
       </mesh>
     </group>
   );
 }
 
-class ModelErrorBoundary extends Component<
-  { fallback: React.ReactNode; children: React.ReactNode },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    return this.state.hasError ? this.props.fallback : this.props.children;
-  }
-}
+useGLTF.preload("/models/m4-hero.glb", "/draco/");
 
 export function CarModel(props: CarModelProps) {
-  const fallback = <SculptedM4Car {...props} />;
   return (
-    <ModelErrorBoundary key={props.car.slug} fallback={fallback}>
-      <Suspense fallback={fallback}>
-        <GLBCar {...props} />
-      </Suspense>
-    </ModelErrorBoundary>
+    <Suspense fallback={null}>
+      <RealM4Model {...props} />
+    </Suspense>
   );
 }

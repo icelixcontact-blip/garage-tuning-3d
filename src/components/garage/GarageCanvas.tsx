@@ -2,7 +2,13 @@
 
 import { useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Environment, Lightformer, MeshReflectorMaterial } from "@react-three/drei";
+import {
+  ContactShadows,
+  Environment,
+  Lightformer,
+  MeshReflectorMaterial,
+} from "@react-three/drei";
+import * as THREE from "three";
 import {
   BuildSelection,
   CameraZone,
@@ -93,54 +99,76 @@ export function GarageCanvas({
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [4.2, 1.48, 4.4], fov: 39 }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        camera={{ position: [4.2, 1.48, 4.4], fov: 38 }}
+        gl={{
+          antialias: true,
+          powerPreference: "high-performance",
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.15,
+        }}
       >
         <color attach="background" args={["#09090B"]} />
         <fog attach="fog" args={["#09090B", 9.5, 22]} />
 
-        <ambientLight intensity={0.32} />
+        <ambientLight intensity={0.35} />
         <spotLight
-          position={[1.5, 7.2, 2.5]}
+          position={[1.8, 7.2, 2.8]}
           angle={0.55}
           penumbra={0.9}
-          intensity={150}
+          intensity={165}
           castShadow
           shadow-mapSize={[1024, 1024]}
-          shadow-bias={-0.0005}
+          shadow-bias={-0.0004}
         />
-        <directionalLight position={[4, 5, 4]} intensity={1.25} color="#F4F4F5" />
+        <directionalLight position={[4, 5, 4]} intensity={1.35} color="#F4F4F5" />
         <spotLight
-          position={[-3, 3, -5.5]}
+          position={[-3.2, 3, -5.5]}
           angle={0.5}
           penumbra={1}
-          intensity={65}
+          intensity={75}
           color="#38BDF8"
         />
 
-        <Environment resolution={256} frames={1}>
+        {/* Softboxes studio rectangulaires au plafond et sur les flancs (resolution 512) */}
+        <Environment resolution={512} frames={1}>
           <group rotation={[-Math.PI / 3, 0, 0]}>
             <Lightformer
               form="rect"
-              intensity={2.6}
+              intensity={3.2}
               position={[0, 5, -2]}
-              scale={[8, 1.2, 1]}
+              scale={[9, 1.4, 1]}
               color="#FFFFFF"
-            />
-            <Lightformer
-              form="rect"
-              intensity={1.7}
-              position={[0, 5, 3]}
-              scale={[8, 1.2, 1]}
-              color="#E4E4E7"
             />
             <Lightformer
               form="rect"
               intensity={2.2}
+              position={[0, 5, 3]}
+              scale={[9, 1.4, 1]}
+              color="#E4E4E7"
+            />
+            <Lightformer
+              form="rect"
+              intensity={2.6}
               position={[5, 2.2, 0]}
               rotation={[0, -Math.PI / 2, 0]}
-              scale={[6, 2.4, 1]}
+              scale={[7, 2.5, 1]}
               color="#FFFFFF"
+            />
+            <Lightformer
+              form="rect"
+              intensity={1.5}
+              position={[-5, 2.2, 0]}
+              rotation={[0, Math.PI / 2, 0]}
+              scale={[7, 2.2, 1]}
+              color="#D4D4D8"
+            />
+            <Lightformer
+              form="rect"
+              intensity={1.8}
+              position={[0, 2, 6]}
+              rotation={[0, Math.PI, 0]}
+              scale={[6, 1.5, 1]}
+              color="#F4F4F5"
             />
           </group>
         </Environment>
@@ -154,20 +182,30 @@ export function GarageCanvas({
           showcaseStep={showcaseStep}
         />
 
+        <ContactShadows
+          position={[0, 0.004, 0]}
+          opacity={0.78}
+          scale={11}
+          blur={1.7}
+          far={3.5}
+          color="#000000"
+        />
+
+        {/* Sol en béton ciré sombre légèrement réfléchissant */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
           <planeGeometry args={[44, 44]} />
           <MeshReflectorMaterial
-            blur={[260, 80]}
+            blur={[300, 100]}
             resolution={512}
-            mixBlur={0.82}
-            mixStrength={22}
-            roughness={0.62}
+            mixBlur={0.85}
+            mixStrength={24}
+            roughness={0.6}
             depthScale={1.1}
             minDepthThreshold={0.4}
             maxDepthThreshold={1.4}
-            color="#121216"
-            metalness={0.38}
-            mirror={0.42}
+            color="#111115"
+            metalness={0.4}
+            mirror={0.45}
           />
         </mesh>
 
