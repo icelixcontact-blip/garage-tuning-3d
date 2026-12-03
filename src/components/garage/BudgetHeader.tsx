@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Wrench } from "lucide-react";
 import { CARS, CarModelConfig, formatEuro } from "@/data/catalog";
 
 interface BudgetHeaderProps {
@@ -20,39 +20,51 @@ export function BudgetHeader({
   isPro,
 }: BudgetHeaderProps) {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 sm:p-5">
-      <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-[#27272A] bg-[#18181B]/95 px-3.5 py-2.5 backdrop-blur">
-        <div className="flex items-center gap-2.5">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-5">
+      <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-[#27272A] bg-[#18181B]/90 p-2.5 backdrop-blur-md">
+        <div className="flex items-center justify-between gap-3 px-1">
           <Link
             href="/"
-            className="text-xs font-black italic uppercase tracking-wider text-[#EF4444]"
+            className="inline-flex items-center gap-1.5 text-xs font-black italic uppercase tracking-wider text-[#FAFAFA]"
           >
+            <span className="flex h-5 w-5 items-center justify-center rounded bg-[#EF4444]">
+              <Wrench className="h-3 w-3 text-[#FAFAFA]" aria-hidden="true" />
+            </span>
             Atelier 3D
           </Link>
-          <span className="text-[#27272A]">/</span>
-          <select
-            aria-label="Modèle de voiture"
-            value={selectedCar.slug}
-            onChange={(e) => {
-              const found = CARS.find((c) => c.slug === e.target.value);
-              if (found) onSelectCar(found);
-            }}
-            className="bg-transparent text-xs font-bold uppercase tracking-wide text-[#FAFAFA] outline-none sm:text-sm"
-          >
-            {CARS.map((car) => (
-              <option key={car.slug} value={car.slug} className="bg-[#18181B]">
-                {car.name}
-              </option>
-            ))}
-          </select>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#22C55E]">
+            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            Compatible
+          </span>
         </div>
-        <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
-          <CheckCircle2 className="h-3 w-3 text-[#22C55E]" />
-          <span>Compatible {selectedCar.name}</span>
+
+        {/* Sélecteur de modèles visible */}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Modèles disponibles">
+          {CARS.map((car) => {
+            const active = car.slug === selectedCar.slug;
+            return (
+              <button
+                key={car.slug}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelectCar(car)}
+                className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-left transition-colors duration-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444] ${
+                  active
+                    ? "border-[#EF4444] bg-[#EF4444]/15 text-[#FAFAFA]"
+                    : "border-[#27272A] bg-[#09090B]/70 text-[#A1A1AA] hover:text-[#FAFAFA]"
+                }`}
+              >
+                <span className="block text-[11px] font-bold uppercase tracking-tight">
+                  {car.name}
+                </span>
+                <span className="block text-[10px] text-[#A1A1AA]">{car.subtitle}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-[#27272A] bg-[#18181B]/95 px-4 py-2.5 backdrop-blur">
+      <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#27272A] bg-[#18181B]/90 px-4 py-3 backdrop-blur-md">
         <div className="text-right">
           <p className="text-[10px] font-bold uppercase tracking-widest text-[#A1A1AA]">
             Budget estimé •{" "}

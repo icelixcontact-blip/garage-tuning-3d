@@ -108,7 +108,7 @@ export function GarageExperience({ initialMode }: GarageExperienceProps) {
     <main className="relative h-dvh w-screen overflow-hidden bg-[#09090B]">
       <GarageCanvas
         mode={mode}
-        modelPath={selectedCar.modelPath}
+        car={selectedCar}
         selection={selection}
         activeZone={activeZone}
       />
