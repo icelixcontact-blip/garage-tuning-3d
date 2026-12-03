@@ -40,8 +40,8 @@ export function LastChanceModal({
       aria-labelledby="last-chance-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#18181B] p-6 shadow-2xl">
-        <div className="flex items-center gap-2 text-[#EF4444]">
+      <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#121215] p-6 shadow-2xl">
+        <div className="flex items-center gap-2 text-[#0EA5E9]">
           <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           <span className="text-xs font-black italic uppercase tracking-wider">
             Dernière chance
@@ -50,13 +50,13 @@ export function LastChanceModal({
 
         <h3
           id="last-chance-title"
-          className="mt-3 text-xl font-black italic uppercase tracking-tight text-[#FAFAFA]"
+          className="mt-3 text-xl font-black italic uppercase tracking-tight text-[#F4F4F5]"
         >
           Ta prépa et tes pièces sélectionnées vont être supprimées
         </h3>
-        <p className="mt-2 text-sm leading-relaxed text-[#D4D4D8]">
-          Profite de <strong className="text-[#FAFAFA]">-30 % sur le 1er mois</strong>{" "}
-          (soit <strong className="text-[#FAFAFA]">9,03 €</strong> au lieu de 12,90 €) pour
+        <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+          Profite de <strong className="text-[#F4F4F5]">-30 % sur le 1er mois</strong>{" "}
+          (soit <strong className="text-[#F4F4F5]">9,03 €</strong> au lieu de 12,90 €) pour
           débloquer tes références compatibles, les liens d&apos;achat et sauvegarder ta prépa.
         </p>
 
@@ -66,14 +66,14 @@ export function LastChanceModal({
             autoFocus
             disabled={loading}
             onClick={handleAccept}
-            className="min-h-[48px] w-full rounded-xl bg-[#EF4444] py-3.5 text-sm font-black italic uppercase tracking-wider text-[#FAFAFA] transition-colors hover:bg-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA] disabled:opacity-50"
+            className="min-h-[48px] w-full rounded-xl bg-[#0EA5E9] py-3.5 text-sm font-black italic uppercase tracking-wider text-[#09090B] shadow-[0_0_24px_rgba(14,165,233,0.28)] transition-colors hover:bg-[#38BDF8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F4F5] disabled:opacity-50"
           >
             {loading ? "Redirection..." : "Débloquer ma prépa et les liens (-30 %)"}
           </button>
           <button
             type="button"
             onClick={onDismissCompletely}
-            className="min-h-[44px] w-full rounded-xl py-2.5 text-xs font-medium text-[#D4D4D8] transition-colors hover:bg-[#09090B] hover:text-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]"
+            className="min-h-[44px] w-full rounded-xl py-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-[#09090B] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0EA5E9]"
           >
             Fermer et perdre ma prépa
           </button>

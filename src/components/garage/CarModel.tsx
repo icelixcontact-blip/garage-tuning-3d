@@ -1,18 +1,32 @@
 "use client";
 
-import React, { Component, Suspense, useEffect, useMemo } from "react";
+import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { BuildSelection, CATALOG, CarModelConfig } from "@/data/catalog";
+import {
+  BuildSelection,
+  CATALOG,
+  CarModelConfig,
+  ShowcaseStep,
+} from "@/data/catalog";
 
 interface CarModelProps {
   car: CarModelConfig;
   selection: BuildSelection;
+  mode: "showcase" | "configure";
+  showcaseStep: ShowcaseStep;
 }
 
 function resolveHex(zone: keyof BuildSelection, id: string): string {
-  return CATALOG[zone].find((item) => item.id === id)?.colorHex ?? "#18181B";
+  return CATALOG[zone].find((item) => item.id === id)?.colorHex ?? "#F4F4F5";
 }
+
+const SHOWCASE_PAINT_CYCLE = [
+  new THREE.Color("#F4F4F5"),
+  new THREE.Color("#6B7280"),
+  new THREE.Color("#18181B"),
+];
 
 function GLBCar({ car, selection }: CarModelProps) {
   const { scene } = useGLTF(car.modelPath, "/draco/");
@@ -34,15 +48,15 @@ function GLBCar({ car, selection }: CarModelProps) {
 
       if (name.startsWith("body_paint")) {
         mat.color.set(paintHex);
-        mat.metalness = 0.65;
+        mat.metalness = 0.12;
         mat.roughness = 0.2;
       } else if (name.startsWith("wheel_")) {
         mat.color.set(wheelHex);
-        mat.metalness = 0.88;
-        mat.roughness = 0.22;
+        mat.metalness = 0.85;
+        mat.roughness = 0.28;
       } else if (name.startsWith("diffuser")) {
         mat.color.set(diffuserHex);
-        mat.roughness = 0.38;
+        mat.roughness = 0.35;
       } else if (name.startsWith("exhaust")) {
         mat.color.set(exhaustHex);
         mat.metalness = 0.95;
@@ -76,39 +90,35 @@ function WheelAssembly({
 
   return (
     <group name={name} position={position}>
-      {/* Pneu caoutchouc */}
       <mesh rotation={[0, 0, Math.PI / 2]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.35, 0.35, 0.26, 36]} />
-        <meshStandardMaterial color="#111114" roughness={0.85} metalness={0.08} />
+        <cylinderGeometry args={[0.35, 0.35, 0.27, 36]} />
+        <meshStandardMaterial color="#0F0F12" roughness={0.85} metalness={0.08} />
       </mesh>
-      {/* Voile de jante */}
       <mesh position={[outerX * 0.65, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.25, 0.25, 0.12, 32]} />
-        <meshStandardMaterial color={rimColor} metalness={0.9} roughness={0.2} />
+        <cylinderGeometry args={[0.255, 0.255, 0.13, 32]} />
+        <meshStandardMaterial color={rimColor} metalness={0.85} roughness={0.28} />
       </mesh>
-      {/* Disque de frein + étrier rouge */}
       <mesh position={[outerX * 0.25, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.19, 0.19, 0.04, 24]} />
-        <meshStandardMaterial color="#9CA3AF" metalness={0.85} roughness={0.3} />
+        <meshStandardMaterial color="#71717A" metalness={0.85} roughness={0.3} />
       </mesh>
       <mesh position={[outerX * 0.35, 0.06, -0.11]}>
         <boxGeometry args={[0.06, 0.11, 0.07]} />
-        <meshStandardMaterial color="#EF4444" metalness={0.4} roughness={0.3} />
+        <meshStandardMaterial color="#0EA5E9" metalness={0.5} roughness={0.25} />
       </mesh>
-      {/* Branches dynamiques */}
       <group position={[outerX, 0, 0]}>
         <mesh rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.055, 0.055, 0.03, 16]} />
-          <meshStandardMaterial color={rimColor} metalness={0.92} roughness={0.18} />
+          <meshStandardMaterial color={rimColor} metalness={0.9} roughness={0.22} />
         </mesh>
         {spokes.map((angle, idx) => (
           <mesh
             key={idx}
-            position={[0, Math.sin(angle) * 0.12, Math.cos(angle) * 0.12]}
+            position={[0, Math.sin(angle) * 0.125, Math.cos(angle) * 0.125]}
             rotation={[angle, 0, 0]}
           >
-            <boxGeometry args={[0.025, 0.028, 0.22]} />
-            <meshStandardMaterial color={rimColor} metalness={0.92} roughness={0.18} />
+            <boxGeometry args={[0.022, 0.024, 0.23]} />
+            <meshStandardMaterial color={rimColor} metalness={0.9} roughness={0.22} />
           </mesh>
         ))}
       </group>
@@ -116,7 +126,12 @@ function WheelAssembly({
   );
 }
 
-function SculptedProceduralCar({ car, selection }: CarModelProps) {
+function SculptedM4Car({ car, selection, mode, showcaseStep }: CarModelProps) {
+  const paintMatRef = useRef<THREE.MeshPhysicalMaterial>(null);
+  const underglowLightRef = useRef<THREE.PointLight>(null);
+  const underglowMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const targetColor = useMemo(() => new THREE.Color(), []);
+
   const paintHex = resolveHex("paint", selection.paint);
   const wheelHex = resolveHex("wheels", selection.wheels);
   const diffuserHex = resolveHex("diffuser", selection.diffuser);
@@ -136,31 +151,65 @@ function SculptedProceduralCar({ car, selection }: CarModelProps) {
       ? 3
       : 5;
 
-  const isQuadExhaust = selection.exhaust !== "exh-stock";
+  useFrame(({ clock }, delta) => {
+    const step = 1 - Math.exp(-4.5 * delta);
+
+    if (paintMatRef.current) {
+      if (mode === "showcase" && showcaseStep === 0) {
+        const idx = Math.floor(clock.getElapsedTime() / 1.6) % SHOWCASE_PAINT_CYCLE.length;
+        targetColor.copy(SHOWCASE_PAINT_CYCLE[idx]);
+      } else if (mode === "showcase") {
+        targetColor.set("#F4F4F5");
+      } else {
+        targetColor.set(paintHex);
+      }
+      paintMatRef.current.color.lerp(targetColor, step);
+    }
+
+    const pulse =
+      mode === "showcase" && showcaseStep === 3
+        ? 1.15 + Math.sin(clock.getElapsedTime() * 4.5) * 0.55
+        : selection.exhaust === "exh-led-blue" || mode === "showcase"
+        ? 1.0
+        : 0.15;
+
+    if (underglowLightRef.current) {
+      underglowLightRef.current.intensity = THREE.MathUtils.lerp(
+        underglowLightRef.current.intensity,
+        pulse * 14,
+        step
+      );
+    }
+    if (underglowMatRef.current) {
+      underglowMatRef.current.opacity = THREE.MathUtils.lerp(
+        underglowMatRef.current.opacity,
+        Math.min(0.95, pulse * 0.72),
+        step
+      );
+    }
+  });
 
   const bodyGeometry = useMemo(() => {
     const shape = new THREE.Shape();
-    // Profil coupé sportif (Z = longueur avant +2.15 à arrière -2.15, Y = hauteur)
-    shape.moveTo(-2.08, 0.22);
-    shape.lineTo(2.05, 0.2);
-    shape.quadraticCurveTo(2.18, 0.34, 2.02, 0.48);
-    shape.lineTo(1.05, 0.66); // capot plongeant
-    shape.lineTo(0.32, 1.08); // pare-brise incliné
-    shape.quadraticCurveTo(-0.25, 1.15, -0.82, 1.04); // toit fastback
-    shape.lineTo(-1.82, 0.72); // lunette arrière
-    shape.lineTo(-2.12, 0.62); // coffre
-    shape.lineTo(-2.15, 0.32);
+    shape.moveTo(-2.1, 0.21);
+    shape.lineTo(2.08, 0.19);
+    shape.quadraticCurveTo(2.22, 0.34, 2.06, 0.5);
+    shape.lineTo(1.08, 0.67);
+    shape.lineTo(0.34, 1.07);
+    shape.quadraticCurveTo(-0.24, 1.14, -0.84, 1.03);
+    shape.lineTo(-1.84, 0.72);
+    shape.lineTo(-2.14, 0.62);
+    shape.lineTo(-2.16, 0.3);
     shape.closePath();
 
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.66,
+      depth: 1.68,
       bevelEnabled: true,
       bevelThickness: 0.1,
       bevelSize: 0.08,
-      bevelSegments: 4,
+      bevelSegments: 5,
     });
-    // Centrer sur X et orienter longueur sur Z
-    geo.translate(0, 0, -0.83);
+    geo.translate(0, 0, -0.84);
     geo.rotateY(Math.PI / 2);
     geo.computeVertexNormals();
     return geo;
@@ -168,130 +217,201 @@ function SculptedProceduralCar({ car, selection }: CarModelProps) {
 
   const cabinGlassGeometry = useMemo(() => {
     const shape = new THREE.Shape();
-    shape.moveTo(0.88, 0.67);
-    shape.lineTo(0.3, 1.03);
-    shape.quadraticCurveTo(-0.22, 1.09, -0.76, 1.0);
-    shape.lineTo(-1.62, 0.72);
+    shape.moveTo(0.9, 0.68);
+    shape.lineTo(0.32, 1.02);
+    shape.quadraticCurveTo(-0.22, 1.08, -0.78, 0.99);
+    shape.lineTo(-1.64, 0.72);
     shape.closePath();
 
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 1.32,
+      depth: 1.34,
       bevelEnabled: true,
       bevelThickness: 0.04,
       bevelSize: 0.03,
       bevelSegments: 3,
     });
-    geo.translate(0, 0, -0.66);
+    geo.translate(0, 0, -0.67);
     geo.rotateY(Math.PI / 2);
     geo.computeVertexNormals();
     return geo;
   }, []);
 
-  const fins = useMemo(() => {
-    return Array.from({ length: finCount }, (_, i) => {
-      const t = (i / (finCount - 1)) * 2 - 1;
-      return t * 0.56;
-    });
-  }, [finCount]);
+  const fins = useMemo(
+    () =>
+      Array.from({ length: finCount }, (_, i) => {
+        const t = (i / (finCount - 1)) * 2 - 1;
+        return t * 0.56;
+      }),
+    [finCount]
+  );
 
   return (
     <group scale={car.bodyScale}>
-      {/* Carrosserie principale vernie */}
       <mesh name="body_paint" geometry={bodyGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
+          ref={paintMatRef}
           color={paintHex}
-          metalness={0.62}
+          metalness={0.1}
           roughness={0.2}
           clearcoat={1}
-          clearcoatRoughness={0.08}
+          clearcoatRoughness={0.06}
         />
       </mesh>
 
-      {/* Vitrage teinté */}
       <mesh geometry={cabinGlassGeometry}>
         <meshPhysicalMaterial
           color="#09090B"
-          metalness={0.9}
+          metalness={0.85}
           roughness={0.08}
           clearcoat={1}
         />
       </mesh>
 
-      {/* Lame avant & bas de caisse */}
-      <mesh position={[0, 0.18, 2.08]} castShadow>
-        <boxGeometry args={[1.82, 0.04, 0.24]} />
-        <meshStandardMaterial color="#141418" roughness={0.45} metalness={0.3} />
+      <mesh position={[0.38, 0.63, 1.42]} rotation={[0.14, 0, 0]}>
+        <boxGeometry args={[0.26, 0.02, 0.36]} />
+        <meshStandardMaterial color="#121215" roughness={0.3} metalness={0.5} />
       </mesh>
-      <mesh position={[0.91, 0.19, 0]} castShadow>
-        <boxGeometry args={[0.08, 0.05, 2.15]} />
-        <meshStandardMaterial color="#141418" roughness={0.45} metalness={0.3} />
-      </mesh>
-      <mesh position={[-0.91, 0.19, 0]} castShadow>
-        <boxGeometry args={[0.08, 0.05, 2.15]} />
-        <meshStandardMaterial color="#141418" roughness={0.45} metalness={0.3} />
+      <mesh position={[-0.38, 0.63, 1.42]} rotation={[0.14, 0, 0]}>
+        <boxGeometry args={[0.26, 0.02, 0.36]} />
+        <meshStandardMaterial color="#121215" roughness={0.3} metalness={0.5} />
       </mesh>
 
-      {/* Phares LED avant + bandeau LED arrière */}
-      <mesh position={[0.64, 0.44, 2.1]}>
-        <boxGeometry args={[0.38, 0.05, 0.06]} />
-        <meshBasicMaterial color="#FAFAFA" />
+      <mesh position={[0.18, 0.35, 2.15]}>
+        <boxGeometry args={[0.28, 0.25, 0.05]} />
+        <meshStandardMaterial color="#09090B" roughness={0.35} metalness={0.5} />
       </mesh>
-      <mesh position={[-0.64, 0.44, 2.1]}>
-        <boxGeometry args={[0.38, 0.05, 0.06]} />
-        <meshBasicMaterial color="#FAFAFA" />
+      <mesh position={[-0.18, 0.35, 2.15]}>
+        <boxGeometry args={[0.28, 0.25, 0.05]} />
+        <meshStandardMaterial color="#09090B" roughness={0.35} metalness={0.5} />
       </mesh>
-      <mesh position={[0, 0.54, -2.16]}>
-        <boxGeometry args={[1.64, 0.045, 0.04]} />
-        <meshBasicMaterial color="#EF4444" />
+      <mesh position={[0.64, 0.28, 2.12]}>
+        <boxGeometry args={[0.34, 0.14, 0.05]} />
+        <meshStandardMaterial color="#09090B" roughness={0.4} />
+      </mesh>
+      <mesh position={[-0.64, 0.28, 2.12]}>
+        <boxGeometry args={[0.34, 0.14, 0.05]} />
+        <meshStandardMaterial color="#09090B" roughness={0.4} />
       </mesh>
 
-      {/* Aileron GT optionnel selon le modèle */}
+      <mesh position={[0, 0.17, 2.12]} castShadow>
+        <boxGeometry args={[1.88, 0.038, 0.28]} />
+        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
+      </mesh>
+      <mesh position={[0.92, 0.26, 1.98]} rotation={[0, 0.25, -0.2]}>
+        <boxGeometry args={[0.08, 0.07, 0.22]} />
+        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
+      </mesh>
+      <mesh position={[-0.92, 0.26, 1.98]} rotation={[0, -0.25, 0.2]}>
+        <boxGeometry args={[0.08, 0.07, 0.22]} />
+        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
+      </mesh>
+      <mesh position={[0.92, 0.18, 0]} castShadow>
+        <boxGeometry args={[0.09, 0.045, 2.18]} />
+        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
+      </mesh>
+      <mesh position={[-0.92, 0.18, 0]} castShadow>
+        <boxGeometry args={[0.09, 0.045, 2.18]} />
+        <meshStandardMaterial color="#0F0F13" roughness={0.28} metalness={0.45} />
+      </mesh>
+
+      <group position={[0.64, 0.44, 2.12]}>
+        <mesh position={[-0.08, 0, 0]}>
+          <boxGeometry args={[0.14, 0.032, 0.05]} />
+          <meshBasicMaterial color="#FFFFFF" />
+        </mesh>
+        <mesh position={[0.09, 0.01, -0.01]}>
+          <boxGeometry args={[0.14, 0.032, 0.05]} />
+          <meshBasicMaterial color="#FFFFFF" />
+        </mesh>
+      </group>
+      <group position={[-0.64, 0.44, 2.12]}>
+        <mesh position={[0.08, 0, 0]}>
+          <boxGeometry args={[0.14, 0.032, 0.05]} />
+          <meshBasicMaterial color="#FFFFFF" />
+        </mesh>
+        <mesh position={[-0.09, 0.01, -0.01]}>
+          <boxGeometry args={[0.14, 0.032, 0.05]} />
+          <meshBasicMaterial color="#FFFFFF" />
+        </mesh>
+      </group>
+      <mesh position={[0, 0.54, -2.18]}>
+        <boxGeometry args={[1.64, 0.04, 0.04]} />
+        <meshBasicMaterial color="#F43F5E" />
+      </mesh>
+
       {car.hasWing && (
-        <group position={[0, 0.88, -1.96]}>
-          <mesh position={[0.52, -0.1, 0]}>
-            <boxGeometry args={[0.04, 0.22, 0.16]} />
-            <meshStandardMaterial color="#18181B" metalness={0.5} roughness={0.4} />
+        <group position={[0, 0.9, -1.96]}>
+          <mesh position={[0.5, -0.11, 0]}>
+            <boxGeometry args={[0.035, 0.24, 0.16]} />
+            <meshStandardMaterial color="#0F0F13" metalness={0.5} roughness={0.3} />
           </mesh>
-          <mesh position={[-0.52, -0.1, 0]}>
-            <boxGeometry args={[0.04, 0.22, 0.16]} />
-            <meshStandardMaterial color="#18181B" metalness={0.5} roughness={0.4} />
+          <mesh position={[-0.5, -0.11, 0]}>
+            <boxGeometry args={[0.035, 0.24, 0.16]} />
+            <meshStandardMaterial color="#0F0F13" metalness={0.5} roughness={0.3} />
           </mesh>
           <mesh castShadow>
-            <boxGeometry args={[1.68, 0.035, 0.26]} />
-            <meshStandardMaterial color={diffuserHex} metalness={0.4} roughness={0.35} />
+            <boxGeometry args={[1.72, 0.035, 0.27]} />
+            <meshStandardMaterial color={diffuserHex} metalness={0.45} roughness={0.28} />
+          </mesh>
+          <mesh position={[0.86, 0, 0]}>
+            <boxGeometry args={[0.025, 0.12, 0.3]} />
+            <meshStandardMaterial color="#0F0F13" metalness={0.45} roughness={0.3} />
+          </mesh>
+          <mesh position={[-0.86, 0, 0]}>
+            <boxGeometry args={[0.025, 0.12, 0.3]} />
+            <meshStandardMaterial color="#0F0F13" metalness={0.45} roughness={0.3} />
           </mesh>
         </group>
       )}
 
-      {/* 4 Roues + freins */}
       <WheelAssembly name="wheel_fl" position={[0.88, 0.35, 1.32]} isLeft={true} rimColor={wheelHex} spokeCount={spokeCount} />
       <WheelAssembly name="wheel_fr" position={[-0.88, 0.35, 1.32]} isLeft={false} rimColor={wheelHex} spokeCount={spokeCount} />
       <WheelAssembly name="wheel_rl" position={[0.9, 0.35, -1.3]} isLeft={true} rimColor={wheelHex} spokeCount={spokeCount} />
       <WheelAssembly name="wheel_rr" position={[-0.9, 0.35, -1.3]} isLeft={false} rimColor={wheelHex} spokeCount={spokeCount} />
 
-      {/* Diffuseur arrière + ailettes dynamiques */}
-      <group name="diffuser" position={[0, 0.22, -2.1]}>
+      <group name="diffuser" position={[0, 0.22, -2.12]}>
         <mesh castShadow>
-          <boxGeometry args={[1.52, 0.11, 0.2]} />
-          <meshStandardMaterial color={diffuserHex} metalness={0.35} roughness={0.38} />
+          <boxGeometry args={[1.54, 0.11, 0.2]} />
+          <meshStandardMaterial color={diffuserHex} metalness={0.35} roughness={0.32} />
         </mesh>
         {fins.map((x, idx) => (
           <mesh key={idx} position={[x, -0.02, -0.06]} castShadow>
             <boxGeometry args={[0.03, 0.13, 0.22]} />
-            <meshStandardMaterial color={diffuserHex} metalness={0.45} roughness={0.32} />
+            <meshStandardMaterial color={diffuserHex} metalness={0.45} roughness={0.28} />
           </mesh>
         ))}
       </group>
 
-      {/* Sorties d'échappement (double ou quad) */}
       <group name="exhaust">
-        {(isQuadExhaust ? [-0.62, -0.46, 0.46, 0.62] : [-0.52, 0.52]).map((x, idx) => (
-          <mesh key={idx} position={[x, 0.24, -2.2]} rotation={[Math.PI / 2, 0, 0]}>
+        {[-0.62, -0.46, 0.46, 0.62].map((x, idx) => (
+          <mesh key={idx} position={[x, 0.24, -2.22]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.055, 0.055, 0.14, 20]} />
             <meshStandardMaterial color={exhaustHex} metalness={0.96} roughness={0.14} />
           </mesh>
         ))}
       </group>
+
+      <pointLight
+        ref={underglowLightRef}
+        position={[0, 0.12, 0.15]}
+        color="#0EA5E9"
+        intensity={14}
+        distance={4.8}
+        decay={2}
+      />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.05]}>
+        <planeGeometry args={[1.95, 4.15]} />
+        <meshBasicMaterial
+          ref={underglowMatRef}
+          color="#0EA5E9"
+          transparent
+          opacity={0.72}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, 0.05]}>
+        <planeGeometry args={[1.55, 3.65]} />
+        <meshBasicMaterial color="#09090B" />
+      </mesh>
     </group>
   );
 }
@@ -309,12 +429,12 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-export function CarModel({ car, selection }: CarModelProps) {
-  const fallback = <SculptedProceduralCar car={car} selection={selection} />;
+export function CarModel(props: CarModelProps) {
+  const fallback = <SculptedM4Car {...props} />;
   return (
-    <ModelErrorBoundary key={car.slug} fallback={fallback}>
+    <ModelErrorBoundary key={props.car.slug} fallback={fallback}>
       <Suspense fallback={fallback}>
-        <GLBCar car={car} selection={selection} />
+        <GLBCar {...props} />
       </Suspense>
     </ModelErrorBoundary>
   );
