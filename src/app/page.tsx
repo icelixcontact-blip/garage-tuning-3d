@@ -1,5 +1,5 @@
-import { GarageExperience } from "@/components/garage/GarageExperience";
+import { LandingExperience } from "@/components/landing/LandingExperience";
 
 export default function HomePage() {
-  return <GarageExperience initialMode="showcase" />;
+  return <LandingExperience />;
 }
