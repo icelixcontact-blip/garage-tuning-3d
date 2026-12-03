@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Lock, X } from "lucide-react";
+import { BookmarkCheck, ExternalLink, Lock, ShieldCheck, X } from "lucide-react";
 import {
   BuildSelection,
   CAMERA_PRESETS,
@@ -18,6 +18,8 @@ interface PaywallModalProps {
   totalBudget: number;
   onRequestClose: () => void;
   onCheckout: (plan: "yearly" | "monthly") => Promise<void>;
+  onSaveBuild: () => Promise<void>;
+  buildSaved: boolean;
 }
 
 export function PaywallModal({
@@ -28,6 +30,8 @@ export function PaywallModal({
   totalBudget,
   onRequestClose,
   onCheckout,
+  onSaveBuild,
+  buildSaved,
 }: PaywallModalProps) {
   const [selectedPlan, setSelectedPlan] = useState<"yearly" | "monthly">("yearly");
   const [loading, setLoading] = useState(false);
@@ -55,15 +59,24 @@ export function PaywallModal({
         </button>
 
         <div className="pr-8">
-          <p className="text-xs font-medium uppercase tracking-wider text-[#A1A1AA]">
-            {car.name}
-          </p>
-          <h2 className="mt-1 text-xl font-bold text-[#FAFAFA]">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#A1A1AA]">
+            <span>{car.name}</span>
+            <span>•</span>
+            <span className="inline-flex items-center gap-1 text-[#22C55E]">
+              <ShieldCheck className="h-3.5 w-3.5" /> Compatibilité vérifiée
+            </span>
+          </div>
+          <h2 className="mt-1 text-2xl font-black italic uppercase tracking-tight text-[#FAFAFA]">
             Budget estimé : {formatEuro(totalBudget)}
           </h2>
+          {!isPro && (
+            <p className="mt-1 text-xs text-[#A1A1AA]">
+              Évite les erreurs de compatibilité et gagne du temps : débloque les références exactes, liens d&apos;achat et la sauvegarde.
+            </p>
+          )}
         </div>
 
-        <div className="relative mt-4 rounded-xl border border-[#27272A] bg-[#09090B] p-3">
+        <div className="relative mt-4 rounded-xl border border-[#27272A] bg-[#09090B] p-3.5">
           <div className={isPro ? "space-y-2.5" : "select-none space-y-2.5 blur-sm"}>
             {parts.map((part) => (
               <div
@@ -71,23 +84,26 @@ export function PaywallModal({
                 className="flex items-center justify-between gap-2 text-xs sm:text-sm"
               >
                 <div>
-                  <p className="font-medium text-[#FAFAFA]">
-                    {CAMERA_PRESETS[part.zone].label} — {isPro ? part.brand : "Marque vérifiée"}
+                  <p className="font-bold text-[#FAFAFA]">
+                    {CAMERA_PRESETS[part.zone].label} —{" "}
+                    {isPro ? `${part.proDetails.brand} ${part.proDetails.exactName}` : `${part.style} (${part.material})`}
                   </p>
                   <p className="text-[#A1A1AA]">
-                    {part.label} {isPro && part.ref ? `(${part.ref})` : ""}
+                    {isPro
+                      ? `Réf : ${part.proDetails.ref} • ${part.size}`
+                      : `${part.finish} • ${part.size}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="font-semibold tabular-nums text-[#FAFAFA]">
-                    {formatEuro(part.price)}
+                  <span className="font-black italic tabular-nums text-[#FAFAFA]">
+                    {isPro ? formatEuro(part.price) : "••• €"}
                   </span>
-                  {isPro && part.buyUrl && (
+                  {isPro && (
                     <a
-                      href={part.buyUrl}
+                      href={part.proDetails.buyUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded bg-[#EF4444] px-2.5 py-1 text-xs font-semibold text-[#FAFAFA]"
+                      className="inline-flex items-center gap-1 rounded bg-[#EF4444] px-2.5 py-1 text-xs font-bold uppercase text-[#FAFAFA]"
                     >
                       Acheter <ExternalLink className="h-3 w-3" />
                     </a>
@@ -98,16 +114,26 @@ export function PaywallModal({
           </div>
 
           {!isPro && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-[#09090B]/55 p-4 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-[#09090B]/60 p-4 text-center">
               <Lock className="h-6 w-6 text-[#EF4444]" />
-              <p className="text-sm font-semibold text-[#FAFAFA]">
-                Marques, références exactes et liens d&apos;achat verrouillés
+              <p className="text-sm font-bold text-[#FAFAFA]">
+                Marques, références compatibles et liens d&apos;achat verrouillés
               </p>
             </div>
           )}
         </div>
 
-        {!isPro && (
+        {isPro ? (
+          <button
+            type="button"
+            onClick={onSaveBuild}
+            disabled={buildSaved}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#27272A] bg-[#09090B] py-3 text-xs font-bold uppercase tracking-wider text-[#FAFAFA] hover:border-[#22C55E] disabled:opacity-70"
+          >
+            <BookmarkCheck className="h-4 w-4 text-[#22C55E]" />
+            {buildSaved ? "Prépa sauvegardée dans ton compte" : "Sauvegarder cette prépa"}
+          </button>
+        ) : (
           <div className="mt-5 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -119,10 +145,10 @@ export function PaywallModal({
                     : "border-[#27272A] bg-[#09090B]/50"
                 }`}
               >
-                <span className="absolute -top-2.5 right-3 rounded bg-[#EF4444] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FAFAFA]">
+                <span className="absolute -top-2.5 right-3 rounded bg-[#EF4444] px-2 py-0.5 text-[10px] font-black italic uppercase text-[#FAFAFA]">
                   Recommandé
                 </span>
-                <p className="text-lg font-bold text-[#FAFAFA]">59 € / an</p>
+                <p className="text-lg font-black italic text-[#FAFAFA]">59 € / an</p>
                 <p className="text-xs text-[#A1A1AA]">Soit ~4,90 € / mois</p>
               </button>
 
@@ -135,7 +161,7 @@ export function PaywallModal({
                     : "border-[#27272A] bg-[#09090B]/50"
                 }`}
               >
-                <p className="text-lg font-bold text-[#FAFAFA]">12,90 € / mois</p>
+                <p className="text-lg font-black italic text-[#FAFAFA]">12,90 € / mois</p>
                 <p className="text-xs text-[#A1A1AA]">Sans engagement</p>
               </button>
             </div>
@@ -144,7 +170,7 @@ export function PaywallModal({
               type="button"
               disabled={loading}
               onClick={handleUnlock}
-              className="w-full rounded-xl bg-[#EF4444] py-3.5 text-sm font-semibold text-[#FAFAFA] hover:bg-[#DC2626] disabled:opacity-50"
+              className="w-full rounded-xl bg-[#EF4444] py-3.5 text-sm font-black italic uppercase tracking-wider text-[#FAFAFA] hover:bg-[#DC2626] disabled:opacity-50"
             >
               {loading ? "Redirection..." : "Débloquer ma prépa et les liens"}
             </button>

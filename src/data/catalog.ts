@@ -2,12 +2,21 @@ export type CameraZone = "paint" | "wheels" | "diffuser" | "exhaust";
 
 export interface PartOption {
   id: string;
-  label: string;
+  /** Critères visuels & techniques uniquement (visibles avant paiement) */
+  style: string;
+  material: string;
+  finish: string;
+  size: string;
   price: number;
-  colorHex?: string;
-  brand?: string;
-  ref?: string;
-  buyUrl?: string;
+  colorHex: string;
+  compatibleModels: string[];
+  /** Débloqué uniquement après paiement (is_pro === true) */
+  proDetails: {
+    exactName: string;
+    brand: string;
+    ref: string;
+    buyUrl: string;
+  };
 }
 
 export interface CarModelConfig {
@@ -47,7 +56,7 @@ export const CARS: CarModelConfig[] = [
   {
     slug: "coupe-gt",
     name: "Coupé GT-R",
-    subtitle: "V6 Biturbo • Propulsion / AWD",
+    subtitle: "V6 Biturbo • AWD",
     modelPath: "/models/coupe-gt.glb",
   },
   {
@@ -60,26 +69,166 @@ export const CARS: CarModelConfig[] = [
 
 export const CATALOG: Record<CameraZone, PartOption[]> = {
   paint: [
-    { id: "paint-obsidian", label: "Noir Obsidienne", price: 0, colorHex: "#141418", brand: "3M", ref: "2080-G12", buyUrl: "https://example.com/3m-noir" },
-    { id: "paint-crimson", label: "Rouge Corsa", price: 690, colorHex: "#DC2626", brand: "Avery Dennison", ref: "SW900-433-O", buyUrl: "https://example.com/avery-rouge" },
-    { id: "paint-nardo", label: "Gris Nardo Satin", price: 850, colorHex: "#6B7280", brand: "Inozetek", ref: "MSG014", buyUrl: "https://example.com/inozetek-nardo" },
-    { id: "paint-emerald", label: "Vert Piste", price: 920, colorHex: "#15803D", brand: "3M", ref: "2080-GP258", buyUrl: "https://example.com/3m-vert" },
+    {
+      id: "paint-obsidian",
+      style: "Origine",
+      material: "Film polymère",
+      finish: "Noir brillant",
+      size: "Complet",
+      price: 0,
+      colorHex: "#141418",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Covering Noir Obsidienne", brand: "3M", ref: "2080-G12", buyUrl: "https://example.com/3m-noir" },
+    },
+    {
+      id: "paint-crimson",
+      style: "Sport",
+      material: "Film coulé",
+      finish: "Rouge brillant",
+      size: "Complet",
+      price: 690,
+      colorHex: "#DC2626",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Covering Rouge Corsa", brand: "Avery Dennison", ref: "SW900-433-O", buyUrl: "https://example.com/avery-rouge" },
+    },
+    {
+      id: "paint-nardo",
+      style: "Piste",
+      material: "Film coulé",
+      finish: "Anthracite satin",
+      size: "Complet",
+      price: 850,
+      colorHex: "#6B7280",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Covering Gris Nardo Satin", brand: "Inozetek", ref: "MSG014", buyUrl: "https://example.com/inozetek-nardo" },
+    },
+    {
+      id: "paint-emerald",
+      style: "GT",
+      material: "Film métallisé",
+      finish: "Vert profond",
+      size: "Complet",
+      price: 920,
+      colorHex: "#15803D",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Covering Vert Piste", brand: "3M", ref: "2080-GP258", buyUrl: "https://example.com/3m-vert" },
+    },
   ],
   wheels: [
-    { id: "wheel-stock", label: "Jantes Origine 19\"", price: 0, colorHex: "#3F3F46", brand: "OEM", ref: "OEM-19", buyUrl: "https://example.com/oem" },
-    { id: "wheel-forged-dark", label: "Forgées 20\" Gunmetal", price: 1490, colorHex: "#27272A", brand: "Japan Racing", ref: "JR37-20X10", buyUrl: "https://example.com/jr37" },
-    { id: "wheel-bronze", label: "Forgées 20\" Bronze", price: 1890, colorHex: "#A16207", brand: "BBS", ref: "CI-R-20", buyUrl: "https://example.com/bbs-cir" },
-    { id: "wheel-silver", label: "Monoblock 21\" Argent", price: 2290, colorHex: "#D4D4D8", brand: "HRE", ref: "FF10-21", buyUrl: "https://example.com/hre-ff10" },
+    {
+      id: "wheel-stock",
+      style: "5 branches",
+      material: "Alliage",
+      finish: "Gris usine",
+      size: "19 pouces",
+      price: 0,
+      colorHex: "#3F3F46",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Set Jantes Origine 19\"", brand: "OEM", ref: "OEM-19", buyUrl: "https://example.com/oem" },
+    },
+    {
+      id: "wheel-forged-dark",
+      style: "Multi-branches",
+      material: "Forgé",
+      finish: "Anthracite",
+      size: "20 pouces",
+      price: 1490,
+      colorHex: "#27272A",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Jantes Forgées Concaves 20\"", brand: "Japan Racing", ref: "JR37-20X10", buyUrl: "https://example.com/jr37" },
+    },
+    {
+      id: "wheel-bronze",
+      style: "Y-Spoke Sport",
+      material: "Forgé",
+      finish: "Bronze mat",
+      size: "20 pouces",
+      price: 1890,
+      colorHex: "#A16207",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Jantes Monoblock Y-Spoke", brand: "BBS", ref: "CI-R-20", buyUrl: "https://example.com/bbs-cir" },
+    },
+    {
+      id: "wheel-silver",
+      style: "Multi-branches",
+      material: "Forgé léger",
+      finish: "Argent brossé",
+      size: "21 pouces",
+      price: 2290,
+      colorHex: "#D4D4D8",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Jantes FlowForm 21\"", brand: "HRE", ref: "FF10-21", buyUrl: "https://example.com/hre-ff10" },
+    },
   ],
   diffuser: [
-    { id: "diff-stock", label: "Diffuseur Origine", price: 0, colorHex: "#18181B", brand: "OEM", ref: "OEM-DIFF", buyUrl: "https://example.com/oem-diff" },
-    { id: "diff-abs", label: "Diffuseur Lame Sport", price: 390, colorHex: "#27272A", brand: "Maxton Design", ref: "MX-DIF-02", buyUrl: "https://example.com/maxton-diff" },
-    { id: "diff-carbon", label: "Diffuseur Carbone Ailettes", price: 890, colorHex: "#09090B", brand: "Eventuri / Carbon", ref: "CRB-DF-99", buyUrl: "https://example.com/carbon-diff" },
+    {
+      id: "diff-stock",
+      style: "Origine",
+      material: "ABS",
+      finish: "Noir mat",
+      size: "Standard",
+      price: 0,
+      colorHex: "#18181B",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Diffuseur Arrière Origine", brand: "OEM", ref: "OEM-DIFF", buyUrl: "https://example.com/oem-diff" },
+    },
+    {
+      id: "diff-abs",
+      style: "Lame Sport",
+      material: "ABS renforcé",
+      finish: "Noir brillant",
+      size: "3 ailettes",
+      price: 390,
+      colorHex: "#27272A",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Diffuseur Lame Aéro", brand: "Maxton Design", ref: "MX-DIF-02", buyUrl: "https://example.com/maxton-diff" },
+    },
+    {
+      id: "diff-carbon",
+      style: "Aéro Piste",
+      material: "Carbone",
+      finish: "Tressé brillant",
+      size: "4 ailettes",
+      price: 890,
+      colorHex: "#09090B",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Diffuseur Carbone Pré-preg", brand: "Eventuri / Carbon", ref: "CRB-DF-99", buyUrl: "https://example.com/carbon-diff" },
+    },
   ],
   exhaust: [
-    { id: "exh-stock", label: "Sorties Origine", price: 0, colorHex: "#71717A", brand: "OEM", ref: "OEM-EXH", buyUrl: "https://example.com/oem-exh" },
-    { id: "exh-inox", label: "Quad Sorties Inox Valve", price: 1150, colorHex: "#E4E4E7", brand: "Milltek", ref: "SSX-442", buyUrl: "https://example.com/milltek" },
-    { id: "exh-titanium", label: "Ligne Titane Bleuie", price: 2450, colorHex: "#38BDF8", brand: "Akrapovič", ref: "S-PO/TI/14", buyUrl: "https://example.com/akrapovic" },
+    {
+      id: "exh-stock",
+      style: "Double sortie",
+      material: "Acier",
+      finish: "Chromé",
+      size: "90 mm",
+      price: 0,
+      colorHex: "#71717A",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Sorties Échappement Origine", brand: "OEM", ref: "OEM-EXH", buyUrl: "https://example.com/oem-exh" },
+    },
+    {
+      id: "exh-inox",
+      style: "Quad sport",
+      material: "Inox",
+      finish: "Brossé",
+      size: "100 mm • Valves",
+      price: 1150,
+      colorHex: "#E4E4E7",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Demi-ligne Inox à Valves", brand: "Milltek", ref: "SSX-442", buyUrl: "https://example.com/milltek" },
+    },
+    {
+      id: "exh-titanium",
+      style: "Quad piste",
+      material: "Titane",
+      finish: "Bleui",
+      size: "105 mm • Valves",
+      price: 2450,
+      colorHex: "#38BDF8",
+      compatibleModels: ["coupe-gt", "rs-track"],
+      proDetails: { exactName: "Ligne Titane Slip-On", brand: "Akrapovič", ref: "S-PO/TI/14", buyUrl: "https://example.com/akrapovic" },
+    },
   ],
 };
 

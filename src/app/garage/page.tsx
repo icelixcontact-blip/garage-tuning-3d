@@ -22,7 +22,7 @@ const GarageCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#09090B] text-xs uppercase tracking-widest text-[#A1A1AA]">
+      <div className="flex h-full w-full items-center justify-center bg-[#09090B] text-xs font-bold italic uppercase tracking-widest text-[#A1A1AA]">
         Chargement du garage 3D...
       </div>
     ),
@@ -37,6 +37,7 @@ export default function GaragePage() {
   const [isPro, setIsPro] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [lastChanceOpen, setLastChanceOpen] = useState(false);
+  const [buildSaved, setBuildSaved] = useState(false);
 
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return;
@@ -60,6 +61,7 @@ export default function GaragePage() {
   }, [selection]);
 
   function handleSelectPart(zone: CameraZone, partId: string) {
+    setBuildSaved(false);
     setSelection((prev) => ({ ...prev, [zone]: partId }));
   }
 
@@ -79,11 +81,27 @@ export default function GaragePage() {
     }
   }
 
+  async function saveBuild() {
+    const res = await fetch("/api/builds", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        carSlug: selectedCar.slug,
+        selection,
+        totalBudget,
+      }),
+    });
+    if (res.ok) setBuildSaved(true);
+  }
+
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#09090B]">
       <BudgetHeader
         selectedCar={selectedCar}
-        onSelectCar={setSelectedCar}
+        onSelectCar={(car) => {
+          setBuildSaved(false);
+          setSelectedCar(car);
+        }}
         totalBudget={totalBudget}
         modifiedCount={modifiedCount}
         isPro={isPro}
@@ -96,6 +114,7 @@ export default function GaragePage() {
       />
 
       <PartsDock
+        selectedCar={selectedCar}
         activeZone={activeZone}
         onSelectZone={setActiveZone}
         selection={selection}
@@ -115,6 +134,8 @@ export default function GaragePage() {
           if (!isPro) setLastChanceOpen(true);
         }}
         onCheckout={(plan) => startCheckout(plan)}
+        onSaveBuild={saveBuild}
+        buildSaved={buildSaved}
       />
 
       <LastChanceModal
