@@ -1,5 +1,5 @@
-import { GarageExperience } from "@/components/garage/GarageExperience";
+import { FleetStudioApp } from "@/components/FleetStudioApp";
 
 export default function HomePage() {
-  return <GarageExperience initialMode="showcase" />;
+  return <FleetStudioApp />;
 }

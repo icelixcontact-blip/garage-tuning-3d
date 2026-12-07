@@ -1,0 +1,332 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useGLTF } from "@react-three/drei";
+import * as THREE from "three";
+import { FleetVehicle, PAINT_SWATCHES, PaintKey } from "@/lib/fleet";
+
+interface VehicleModelProps {
+  vehicle: FleetVehicle;
+  paintId: PaintKey;
+  headlightsOn?: boolean;
+  instantPaint?: boolean;
+}
+
+function createHeadlightFloorTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createRadialGradient(
+    size / 2,
+    size * 0.38,
+    4,
+    size / 2,
+    size * 0.5,
+    size * 0.48
+  );
+  grad.addColorStop(0, "rgba(255, 255, 255, 0.52)");
+  grad.addColorStop(0.35, "rgba(240, 244, 255, 0.22)");
+  grad.addColorStop(0.75, "rgba(220, 230, 255, 0.05)");
+  grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function LoadedVehicle({
+  vehicle,
+  paintId,
+  headlightsOn = true,
+  instantPaint = false,
+}: VehicleModelProps) {
+  const { scene } = useGLTF(vehicle.modelPath, "/draco/");
+
+  const bodyMatsRef = useRef<THREE.MeshPhysicalMaterial[]>([]);
+  const drlMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const targetColor = useMemo(() => new THREE.Color(), []);
+  const floorBeamTex = useMemo(
+    () => (typeof document !== "undefined" ? createHeadlightFloorTexture() : null),
+    []
+  );
+
+  const swatch = useMemo(
+    () => PAINT_SWATCHES.find((p) => p.id === paintId) ?? PAINT_SWATCHES[0],
+    [paintId]
+  );
+
+  const { cloned, normScale, normOffset } = useMemo(() => {
+    const root = scene.clone(true);
+    root.updateMatrixWorld(true);
+
+    // Redressement parfait des roues avant braquées (20°) sur m4-hero.glb
+    const steeredLeft: THREE.Object3D[] = [];
+    const steeredRight: THREE.Object3D[] = [];
+    root.traverse((obj) => {
+      const qy = Math.abs(obj.quaternion.y);
+      if (Math.abs(qy - 0.573576) < 0.02 || Math.abs(qy - 0.819152) < 0.02) {
+        if (obj.position.x >= 0) steeredLeft.push(obj);
+        else steeredRight.push(obj);
+      }
+    });
+
+    const straightenGroup = (items: THREE.Object3D[]) => {
+      if (items.length === 0) return;
+      const groupBox = new THREE.Box3();
+      for (const it of items) {
+        groupBox.expandByObject(it);
+      }
+      const pivot = groupBox.getCenter(new THREE.Vector3());
+      const yAxis = new THREE.Vector3(0, 1, 0);
+      const angle = THREE.MathUtils.degToRad(20);
+      for (const it of items) {
+        it.position.sub(pivot).applyAxisAngle(yAxis, angle).add(pivot);
+        it.rotateOnWorldAxis(yAxis, angle);
+      }
+    };
+
+    straightenGroup(steeredLeft);
+    straightenGroup(steeredRight);
+    root.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const scale = vehicle.targetLength / maxDim;
+    const offset: [number, number, number] = [
+      -center.x * scale,
+      -box.min.y * scale,
+      -center.z * scale,
+    ];
+
+    return { cloned: root, normScale: scale, normOffset: offset };
+  }, [scene, vehicle.targetLength]);
+
+  useEffect(() => {
+    const bodyMats: THREE.MeshPhysicalMaterial[] = [];
+    const drlMats: THREE.MeshStandardMaterial[] = [];
+    const initialSwatch =
+      PAINT_SWATCHES.find((p) => p.id === paintId) ?? PAINT_SWATCHES[0];
+
+    cloned.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      obj.castShadow = true;
+      obj.receiveShadow = false;
+
+      const meshName = obj.name.toLowerCase();
+      const origMat = obj.material as THREE.MeshStandardMaterial;
+      if (!origMat) return;
+
+      const matName = (origMat.name || "").toLowerCase();
+
+      // 1. Carrosserie vernie (Golf 8 R: CarPaint | BMW M4: Material_692)
+      if (
+        matName === "carpaint" ||
+        matName === "material_692" ||
+        meshName.includes("_carpaint_") ||
+        meshName.includes("#692_")
+      ) {
+        const phys = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(initialSwatch.hex),
+          metalness: initialSwatch.metalness,
+          roughness: initialSwatch.roughness,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.65,
+        });
+        obj.material = phys;
+        bodyMats.push(phys);
+        return;
+      }
+
+      // 2. Vitres fortement teintées sport (évite de rendre l'intérieur)
+      const isWindow =
+        matName === "windows" ||
+        matName === "d_glass" ||
+        matName === "material_699" ||
+        meshName.includes("_windows_") ||
+        meshName.includes("_d_glass_") ||
+        meshName.includes("windshield") ||
+        (meshName.includes("window") && !meshName.includes("switch"));
+
+      if (isWindow) {
+        obj.material = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color("#050507"),
+          metalness: 0.85,
+          roughness: 0.05,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          envMapIntensity: 1.5,
+          transparent: false,
+        });
+        return;
+      }
+
+      // Verre clair des optiques avant (pour laisser passer l'éclat des DRL)
+      if (
+        matName === "glass_light" ||
+        matName === "material_775" ||
+        meshName.includes("headglass") ||
+        meshName.includes("lights_glass_clear")
+      ) {
+        obj.material = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color("#FFFFFF"),
+          metalness: 0.1,
+          roughness: 0.05,
+          transparent: true,
+          opacity: 0.16,
+        });
+        return;
+      }
+
+      // 3. Masquage des meshes intérieurs invisibles derrière vitres teintées
+      if (
+        meshName.startsWith("r:int_") ||
+        meshName.startsWith("seats_") ||
+        meshName.startsWith("rearseats_") ||
+        meshName.startsWith("rear_seatbackrest") ||
+        meshName.startsWith("dashboard_") ||
+        meshName.startsWith("steering wheel") ||
+        meshName.startsWith("seatbelt_") ||
+        meshName.startsWith("sunvisors_")
+      ) {
+        obj.visible = false;
+        return;
+      }
+
+      const mat = origMat.clone();
+
+      // 4. Signatures lumineuses Phares avant (Golf 8 R + M4)
+      const isGolfFrontLight =
+        meshName.includes("ext_lights_glow") ||
+        meshName.includes("ext_lights_steeringwheel_grip") ||
+        meshName.includes("ext_lights_chrome_squares") ||
+        (meshName.includes("ext_lights") &&
+          (matName === "glow" || matName === "light" || matName === "blue"));
+      const isM4FrontLight =
+        (meshName.startsWith("headlight") || meshName.startsWith("glsslight")) &&
+        (matName === "material_701" ||
+          matName === "material_716" ||
+          matName === "material_708");
+
+      if (isGolfFrontLight || isM4FrontLight) {
+        mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
+        mat.emissive = new THREE.Color("#FFFFFF");
+        mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
+        drlMats.push(mat);
+        obj.material = mat;
+        return;
+      }
+
+      if (matName === "material_753" || meshName.startsWith("rim")) {
+        mat.color.set("#1C1D21");
+        mat.metalness = 0.88;
+        mat.roughness = 0.22;
+        mat.envMapIntensity = 1.5;
+      } else if (matName === "material_773") {
+        mat.color.set("#3F3F46");
+        mat.metalness = 0.75;
+        mat.roughness = 0.25;
+      } else {
+        mat.envMapIntensity = 1.35;
+      }
+
+      obj.material = mat;
+    });
+
+    bodyMatsRef.current = bodyMats;
+    drlMatsRef.current = drlMats;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloned]);
+
+  useEffect(() => {
+    for (const mat of drlMatsRef.current) {
+      mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
+      mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
+    }
+  }, [headlightsOn]);
+
+  useFrame((_, delta) => {
+    targetColor.set(swatch.hex);
+    const t = instantPaint ? 1 : 1 - Math.exp(-7.5 * delta);
+    for (const mat of bodyMatsRef.current) {
+      mat.color.lerp(targetColor, t);
+      mat.metalness = THREE.MathUtils.lerp(mat.metalness, swatch.metalness, t);
+      mat.roughness = THREE.MathUtils.lerp(mat.roughness, swatch.roughness, t);
+    }
+  });
+
+  return (
+    <group>
+      <group position={normOffset} scale={normScale}>
+        <primitive object={cloned} />
+      </group>
+
+      {/* Reflet doux des phares sur le sol devant le bouclier avant */}
+      {headlightsOn && floorBeamTex && (
+        <>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[0.62, 0.005, 2.55]}
+            renderOrder={2}
+          >
+            <planeGeometry args={[1.35, 2.1]} />
+            <meshBasicMaterial
+              map={floorBeamTex}
+              transparent
+              opacity={0.75}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[-0.62, 0.005, 2.55]}
+            renderOrder={2}
+          >
+            <planeGeometry args={[1.35, 2.1]} />
+            <meshBasicMaterial
+              map={floorBeamTex}
+              transparent
+              opacity={0.75}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <pointLight
+            position={[0.64, 0.48, 2.35]}
+            intensity={3.2}
+            distance={2.6}
+            color="#FFFFFF"
+          />
+          <pointLight
+            position={[-0.64, 0.48, 2.35]}
+            intensity={3.2}
+            distance={2.6}
+            color="#FFFFFF"
+          />
+        </>
+      )}
+    </group>
+  );
+}
+
+export function preloadVehicleModel(modelPath: string) {
+  useGLTF.preload(modelPath, "/draco/");
+}
+
+export function VehicleModel(props: VehicleModelProps) {
+  return (
+    <Suspense fallback={null}>
+      <LoadedVehicle {...props} />
+    </Suspense>
+  );
+}

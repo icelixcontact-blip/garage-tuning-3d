@@ -1,0 +1,486 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { FleetLogo } from "./FleetLogo";
+import {
+  DEFAULT_CAR_INDEX,
+  FLEET,
+  PAINT_SWATCHES,
+  PaintKey,
+  computePrice,
+  formatPrice,
+  getPaintLabel,
+} from "@/lib/fleet";
+import { COPY, Locale } from "@/lib/i18n";
+
+const StudioScene = dynamic(
+  () => import("./studio/StudioScene").then((m) => m.StudioScene),
+  { ssr: false }
+);
+
+export function FleetStudioApp() {
+  const [locale, setLocale] = useState<Locale>("fr");
+  const [view, setView] = useState<"carousel" | "transitioning" | "studio">("carousel");
+  const [activeIndex, setActiveIndex] = useState<number>(DEFAULT_CAR_INDEX);
+
+  // État calibré d'allumage des phares
+  const [litIndex, setLitIndex] = useState<number | null>(null);
+  const [lightFadeMs, setLightFadeMs] = useState<number>(450);
+  const timersRef = useRef<number[]>([]);
+
+  // Configuration Studio 3D
+  const activeCar = FLEET[activeIndex];
+  const [paintId, setPaintId] = useState<PaintKey>(FLEET[DEFAULT_CAR_INDEX].defaultPaint);
+  const [mileageIdx, setMileageIdx] = useState<0 | 1 | 2>(1);
+  const [durationIdx, setDurationIdx] = useState<0 | 1 | 2>(0);
+  const [sendingWa, setSendingWa] = useState(false);
+
+  const t = COPY[locale];
+
+  const clearLightTimers = useCallback(() => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  }, []);
+
+  // À l'ouverture : démarre phares éteints ~150ms puis fondu fluide 450ms
+  useEffect(() => {
+    clearLightTimers();
+    setLitIndex(null);
+    const id = window.setTimeout(() => {
+      setLightFadeMs(450);
+      setLitIndex(DEFAULT_CAR_INDEX);
+    }, 150);
+    timersRef.current.push(id);
+    return clearLightTimers;
+  }, [clearLightTimers]);
+
+  // Préchargement malin : après 1 seconde d'arrêt sur une voiture du carrousel, précharge son .glb Draco
+  useEffect(() => {
+    if (view !== "carousel") return;
+    const targetPath = FLEET[activeIndex].modelPath;
+    const id = window.setTimeout(() => {
+      import("./studio/VehicleModel").then((m) => m.preloadVehicleModel(targetPath));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [activeIndex, view]);
+
+  // Changement de véhicule (glissement 550ms + extinction immédiate 150ms + allumage délai 150ms / durée 400ms)
+  const selectCarouselCar = useCallback(
+    (nextIdx: number) => {
+      const normalized = (nextIdx + FLEET.length) % FLEET.length;
+      if (normalized === activeIndex) return;
+
+      clearLightTimers();
+      // Extinction immédiate (150ms) de la voiture qui quitte le centre
+      setLightFadeMs(150);
+      setLitIndex(null);
+
+      setActiveIndex(normalized);
+      setPaintId(FLEET[normalized].defaultPaint);
+
+      // Allumage pendant le déplacement : délai 150ms + fondu 400ms = 550ms exacts à l'arrivée au centre
+      const onTimer = window.setTimeout(() => {
+        setLightFadeMs(400);
+        setLitIndex(normalized);
+      }, 150);
+      timersRef.current.push(onTimer);
+    },
+    [activeIndex, clearLightTimers]
+  );
+
+  // Navigation clavier sur le carrousel
+  useEffect(() => {
+    if (view !== "carousel") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") selectCarouselCar(activeIndex - 1);
+      if (e.key === "ArrowRight") selectCarouselCar(activeIndex + 1);
+      if (e.key === "Enter") handleEnterStudio();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, activeIndex, selectCarouselCar]);
+
+  const handleEnterStudio = () => {
+    if (view !== "carousel") return;
+    setPaintId(activeCar.defaultPaint);
+    setView("transitioning");
+    window.setTimeout(() => {
+      setView("studio");
+    }, 420);
+  };
+
+  const handleBackToCarousel = () => {
+    setView("carousel");
+    clearLightTimers();
+    setLitIndex(null);
+    const id = window.setTimeout(() => {
+      setLightFadeMs(400);
+      setLitIndex(activeIndex);
+    }, 150);
+    timersRef.current.push(id);
+  };
+
+  async function handleWhatsAppRequest() {
+    if (sendingWa) return;
+    setSendingWa(true);
+    try {
+      const res = await fetch("/api/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          carId: activeCar.id,
+          paintId,
+          mileageIdx,
+          durationIdx,
+          locale,
+        }),
+      });
+      const data = await res.json();
+      if (data?.url) {
+        window.open(data.url, "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setSendingWa(false);
+    }
+  }
+
+  const totalPrice = computePrice(activeCar, durationIdx, mileageIdx);
+  const inStudioOrTransition = view === "transitioning" || view === "studio";
+
+  return (
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
+      {/* Fine barre LED blanche lumineuse horizontale zénithale */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center pt-3"
+      >
+        <div className="h-[1px] w-[min(560px,70vw)] bg-gradient-to-r from-transparent via-white/80 to-transparent" />
+      </div>
+
+      {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
+      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
+        <div className="flex items-center gap-6">
+          {view === "studio" ? (
+            <button
+              type="button"
+              onClick={handleBackToCarousel}
+              className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50"
+            >
+              <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+              <span>{t.backToFleet}</span>
+            </button>
+          ) : null}
+          <FleetLogo />
+        </div>
+
+        {/* Switch international FR / EN discret */}
+        <div
+          role="group"
+          aria-label="Language"
+          className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
+        >
+          <button
+            type="button"
+            onClick={() => setLocale("fr")}
+            className={`px-1.5 py-1 transition-colors duration-150 ${
+              locale === "fr" ? "font-medium text-[#FFFFFF]" : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+            }`}
+          >
+            FR
+          </button>
+          <span className="text-[#8A8A8E]/40" aria-hidden="true">
+            /
+          </span>
+          <button
+            type="button"
+            onClick={() => setLocale("en")}
+            className={`px-1.5 py-1 transition-colors duration-150 ${
+              locale === "en" ? "font-medium text-[#FFFFFF]" : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+            }`}
+          >
+            EN
+          </button>
+        </div>
+      </header>
+
+      {/* COUCHE STUDIO 3D (montée dès le clic pour une transition zoom frontale -> 3/4 sans coupure) */}
+      {inStudioOrTransition && (
+        <div
+          className={`absolute inset-0 z-10 transition-opacity duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
+            view === "studio" ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <StudioScene vehicle={activeCar} paintId={paintId} headlightsOn={true} />
+        </div>
+      )}
+
+      {/* ÉCRAN 1 : CARROUSEL DE FACE (.webp phares éteints / allumés) */}
+      {view !== "studio" && (
+        <section
+          aria-label={t.chooseVehicle}
+          className={`relative z-20 flex h-full w-full flex-col justify-between pb-10 pt-20 transition-[opacity,transform] duration-[420ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
+            view === "transitioning"
+              ? "pointer-events-none scale-[1.09] opacity-0"
+              : "scale-100 opacity-100"
+          }`}
+        >
+          {/* Sol sombre légèrement réfléchissant */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[38vh] bg-gradient-to-t from-[#0B0C0E]/75 via-[#07080A]/30 to-transparent"
+          />
+
+          {/* Titre centré en haut en lettres fines blanches */}
+          <div className="relative z-10 text-center">
+            <h1 className="text-[13px] font-light tracking-[0.34em] text-[#FFFFFF]/90 sm:text-[15px]">
+              {t.chooseVehicle}
+            </h1>
+          </div>
+
+          {/* Scène d'alignement frontal des véhicules */}
+          <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden">
+            {/* Flèche gauche fine */}
+            <button
+              type="button"
+              aria-label={t.prevVehicle}
+              onClick={() => selectCarouselCar(activeIndex - 1)}
+              className="absolute left-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+            >
+              <ChevronLeft className="h-6 w-6 stroke-[1.25]" />
+            </button>
+
+            {/* Flèche droite fine */}
+            <button
+              type="button"
+              aria-label={t.nextVehicle}
+              onClick={() => selectCarouselCar(activeIndex + 1)}
+              className="absolute right-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+            >
+              <ChevronRight className="h-6 w-6 stroke-[1.25]" />
+            </button>
+
+            {/* Voitures alignées côte à côte de face (glissement 550ms) */}
+            <div className="relative flex h-full w-full items-center justify-center">
+              {FLEET.map((car, idx) => {
+                const offset = idx - activeIndex;
+                const isCenter = offset === 0;
+                const isLit = litIndex === idx;
+
+                return (
+                  <div
+                    key={car.id}
+                    onClick={() => {
+                      if (isCenter) {
+                        handleEnterStudio();
+                      } else {
+                        selectCarouselCar(idx);
+                      }
+                    }}
+                    style={{
+                      transform: `translate3d(calc(${offset} * min(38vw, 470px)), ${
+                        isCenter ? "0px" : "-10px"
+                      }, 0) scale(${isCenter ? 1 : 0.72})`,
+                      opacity: Math.abs(offset) > 1 ? 0 : isCenter ? 1 : 0.36,
+                      zIndex: isCenter ? 20 : 10,
+                    }}
+                    className="absolute flex w-[min(86vw,780px)] cursor-pointer items-center justify-center transition-[transform,opacity] duration-[550ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
+                  >
+                    <div className="relative aspect-[16/10] w-full">
+                      {/* Image de base : phares éteints */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={car.carouselOff}
+                        alt={`${car.brand} ${car.name}`}
+                        draggable={false}
+                        className="absolute inset-0 h-full w-full object-contain"
+                      />
+                      {/* Surcouche exacte : phares allumés + reflet au sol */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={car.carouselOn}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        style={{
+                          opacity: isLit ? 1 : 0,
+                          transition: `opacity ${lightFadeMs}ms cubic-bezier(0.16, 1, 0.3, 1)`,
+                        }}
+                        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Nom du modèle + bouton blanc sobre CONFIGURER en bas au centre */}
+          <div className="relative z-10 flex flex-col items-center gap-4">
+            <div className="text-center">
+              <p className="text-[11px] font-normal uppercase tracking-[0.26em] text-[#8A8A8E]">
+                {activeCar.brand}
+              </p>
+              <h2 className="mt-1 text-[22px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[26px]">
+                {activeCar.name}
+              </h2>
+              <p className="mt-0.5 text-[12px] font-light tracking-[0.06em] text-[#8A8A8E]">
+                {locale === "fr" ? activeCar.specFr : activeCar.specEn}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleEnterStudio}
+              className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
+              {t.configure}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ÉCRAN 2 : HUD MINIMALISTE DU STUDIO 3D (zéro carte encadrée, flottant sur le fond) */}
+      {view === "studio" && (
+        <>
+          {/* En bas au centre : pastilles rondes de peinture OEM */}
+          <div className="pointer-events-none fixed inset-x-0 bottom-7 z-20 flex flex-col items-center gap-3 px-4">
+            <div
+              role="radiogroup"
+              aria-label="Finish"
+              className="pointer-events-auto flex items-center gap-3.5"
+            >
+              {PAINT_SWATCHES.map((swatch) => {
+                const selected = swatch.id === paintId;
+                const label = getPaintLabel(swatch.id, locale);
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => setPaintId(swatch.id)}
+                    style={{ backgroundColor: swatch.hex }}
+                    className={`h-6 w-6 rounded-full transition-transform duration-150 active:scale-[0.94] focus-visible:outline-none ${
+                      selected
+                        ? "scale-110 ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#050507]"
+                        : "opacity-80 ring-1 ring-white/20 hover:opacity-100"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-normal tracking-[0.14em] text-[#8A8A8E] uppercase">
+              {getPaintLabel(paintId, locale)}
+            </span>
+          </div>
+
+          {/* À droite : contrôles flottant directement sur le fond (sans boîte ni bordure) */}
+          <aside className="pointer-events-auto fixed right-6 top-20 z-20 flex w-[220px] flex-col gap-6 sm:right-10 sm:top-1/2 sm:w-[248px] sm:-translate-y-1/2">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
+                {activeCar.brand}
+              </p>
+              <h2 className="mt-1 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
+                {activeCar.name}
+              </h2>
+            </div>
+
+            {/* Slider Kilométrage */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-baseline justify-between text-[12px]">
+                <span className="text-[#8A8A8E]">{t.mileage}</span>
+                <span className="font-medium text-[#FFFFFF]">
+                  {t.mileageOptions[mileageIdx]}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={1}
+                aria-label={t.mileage}
+                value={mileageIdx}
+                onChange={(e) => setMileageIdx(Number(e.target.value) as 0 | 1 | 2)}
+                className="studio-slider"
+              />
+              <div className="flex justify-between text-[11px] text-[#8A8A8E]">
+                {t.mileageOptions.map((opt, i) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setMileageIdx(i as 0 | 1 | 2)}
+                    className={`transition-colors duration-150 ${
+                      mileageIdx === i ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Slider Durée */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-baseline justify-between text-[12px]">
+                <span className="text-[#8A8A8E]">{t.duration}</span>
+                <span className="font-medium text-[#FFFFFF]">
+                  {t.durationOptions[durationIdx]}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={1}
+                aria-label={t.duration}
+                value={durationIdx}
+                onChange={(e) => setDurationIdx(Number(e.target.value) as 0 | 1 | 2)}
+                className="studio-slider"
+              />
+              <div className="flex justify-between text-[11px] text-[#8A8A8E]">
+                {t.durationOptions.map((opt, i) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setDurationIdx(i as 0 | 1 | 2)}
+                    className={`transition-colors duration-150 ${
+                      durationIdx === i ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Prix estimé en direct + Bouton WhatsApp sobre */}
+            <div className="flex flex-col gap-3 pt-1">
+              <div className="flex items-baseline justify-between">
+                <span className="text-[12px] text-[#8A8A8E]">{t.estimatedTotal}</span>
+                <span className="text-[26px] font-normal tabular-nums tracking-[-0.02em] text-[#FFFFFF]">
+                  {formatPrice(totalPrice, locale)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={sendingWa}
+                onClick={handleWhatsAppRequest}
+                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+              >
+                {sendingWa ? t.sending : t.requestWhatsapp}
+              </button>
+            </div>
+          </aside>
+        </>
+      )}
+    </main>
+  );
+}
