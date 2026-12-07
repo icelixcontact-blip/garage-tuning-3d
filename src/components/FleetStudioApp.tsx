@@ -238,9 +238,9 @@ export function FleetStudioApp() {
         <div
           style={{
             background:
-              "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.92) 7%, #FFFFFF 50%, rgba(255,255,255,0.92) 93%, transparent 100%)",
+              "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
           }}
-          className="h-[2.5px] w-[min(700px,56vw)] rounded-full shadow-[0_0_18px_3px_rgba(255,255,255,0.78),0_0_44px_8px_rgba(220,235,255,0.28)]"
+          className="h-[2px] w-[min(680px,56vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
         />
       </div>
 
@@ -313,44 +313,53 @@ export function FleetStudioApp() {
             view === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          {/* Légère nappe de sol béton gris anthracite très sombre sous les 3 véhicules */}
+          {/* Sol béton ciré continu partagé sous les 3 voitures */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/carousel/showroom-floor.webp"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center opacity-95"
+          />
           <div
             aria-hidden="true"
-            style={{
-              background:
-                "radial-gradient(ellipse 80% 70% at 50% 100%, rgba(30, 33, 40, 0.44) 0%, rgba(12, 14, 18, 0.18) 58%, transparent 100%)",
-            }}
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[38vh]"
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[24vh] bg-gradient-to-t from-[#050507]/90 via-[#050507]/48 to-transparent"
           />
 
           {/* Titre centré en haut en lettres fines blanches sous le néon */}
-          <div className="relative z-30 text-center">
+          <div className="relative z-30 mt-2 text-center">
             <h1 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
               {t.chooseVehicle}
             </h1>
           </div>
 
-          {/* Scène showroom pleine hauteur centrée exactement comme le Canvas 3D */}
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
-            {/* Flèche gauche fine */}
-            <button
-              type="button"
-              aria-label={t.prevVehicle}
-              onClick={() => selectCarouselCar(activeIndex - 1)}
-              className="pointer-events-auto absolute left-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
-            >
-              <ChevronLeft className="h-6 w-6 stroke-[1.25]" />
-            </button>
+          {/* Flèche gauche fine */}
+          <button
+            type="button"
+            aria-label={t.prevVehicle}
+            onClick={() => selectCarouselCar(activeIndex - 1)}
+            className="pointer-events-auto absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+          >
+            <ChevronLeft className="h-6 w-6 stroke-[1.25]" />
+          </button>
 
-            {/* Flèche droite fine */}
-            <button
-              type="button"
-              aria-label={t.nextVehicle}
-              onClick={() => selectCarouselCar(activeIndex + 1)}
-              className="pointer-events-auto absolute right-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
-            >
-              <ChevronRight className="h-6 w-6 stroke-[1.25]" />
-            </button>
+          {/* Flèche droite fine */}
+          <button
+            type="button"
+            aria-label={t.nextVehicle}
+            onClick={() => selectCarouselCar(activeIndex + 1)}
+            className="pointer-events-auto absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+          >
+            <ChevronRight className="h-6 w-6 stroke-[1.25]" />
+          </button>
+
+          {/* Scène showroom centrée — zoom fluide vers 1.0 lors du fondu d'entrée au Studio 3D */}
+          <div
+            className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-visible transition-transform duration-[250ms] ease-out ${
+              view === "fading" ? "scale-100" : "scale-[0.54] sm:scale-[0.57]"
+            }`}
+          >
 
             {/* 3 voitures visibles : centrale allumée de face + latérales 3/4 vers l'intérieur dans la pénombre */}
             <div className="relative flex h-full w-full items-center justify-center">
@@ -376,20 +385,12 @@ export function FleetStudioApp() {
                       }
                     }}
                     style={{
-                      transform: `translate3d(calc(${offset} * min(31vw, 445px)), ${
-                        isCenter ? "-8px" : "-18px"
-                      }, 0) scale(${isCenter ? 1 : 0.8})`,
-                      opacity: isCenter ? 1 : 0.9,
+                      transform: `translate3d(calc(${offset} * min(46vw, 620px)), ${
+                        isCenter ? "0px" : "-12px"
+                      }, 0) scale(${isCenter ? 1 : 0.94})`,
+                      opacity: isCenter ? 1 : 0.95,
                       zIndex: isCenter ? 20 : 10,
                       transitionProperty: wrapped ? "none" : "transform, opacity",
-                      ...(isCenter
-                        ? {}
-                        : {
-                            WebkitMaskImage:
-                              "radial-gradient(ellipse 72% 84% at 50% 56%, #000 56%, transparent 94%)",
-                            maskImage:
-                              "radial-gradient(ellipse 72% 84% at 50% 56%, #000 56%, transparent 94%)",
-                          }),
                     }}
                     className="pointer-events-auto absolute flex w-[min(100vw,160dvh)] cursor-pointer items-center justify-center duration-[550ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
                   >
