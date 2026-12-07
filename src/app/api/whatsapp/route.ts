@@ -1,5 +1,19 @@
 import { NextResponse } from "next/server";
-import { FLEET, PAINT_SWATCHES, PaintKey, computePrice, formatPrice, getPaintLabel } from "@/lib/fleet";
+import {
+  FLEET,
+  MAX_RENTAL_DAYS,
+  MIN_MILEAGE_KM,
+  MIN_RENTAL_DAYS,
+  PAINT_SWATCHES,
+  PaintKey,
+  UNLIMITED_MILEAGE_VALUE,
+  computeDynamicPrice,
+  computePrice,
+  formatDurationLabel,
+  formatMileageLabel,
+  formatPrice,
+  getPaintLabel,
+} from "@/lib/fleet";
 import { COPY, Locale } from "@/lib/i18n";
 
 const RATE_WINDOW_MS = 60_000;
@@ -30,22 +44,46 @@ export async function POST(request: Request) {
     const locale: Locale = body?.locale === "en" ? "en" : "fr";
     const car = FLEET.find((c) => c.id === String(body?.carId || ""));
     const paint = PAINT_SWATCHES.find((p) => p.id === (body?.paintId as PaintKey));
-    const durationIdx = [0, 1, 2].includes(Number(body?.durationIdx))
-      ? (Number(body.durationIdx) as 0 | 1 | 2)
-      : 0;
-    const mileageIdx = [0, 1, 2].includes(Number(body?.mileageIdx))
-      ? (Number(body.mileageIdx) as 0 | 1 | 2)
-      : 0;
 
     if (!car || !paint) {
       return NextResponse.json({ error: "Invalid selection" }, { status: 400 });
     }
 
-    const total = computePrice(car, durationIdx, mileageIdx);
+    const hasDynamicParams =
+      body?.days !== undefined || body?.mileageValue !== undefined;
+
+    let total: number;
+    let durationLabel: string;
+    let mileageLabel: string;
+
+    if (hasDynamicParams) {
+      const days = Math.min(
+        MAX_RENTAL_DAYS,
+        Math.max(MIN_RENTAL_DAYS, Math.round(Number(body?.days) || MIN_RENTAL_DAYS))
+      );
+      const rawMileage = Number(body?.mileageValue);
+      const mileageValue = Number.isFinite(rawMileage)
+        ? Math.min(UNLIMITED_MILEAGE_VALUE, Math.max(MIN_MILEAGE_KM, rawMileage))
+        : 250;
+
+      total = computeDynamicPrice(car, days, mileageValue);
+      durationLabel = formatDurationLabel(days, locale);
+      mileageLabel = formatMileageLabel(mileageValue, locale);
+    } else {
+      const durationIdx = [0, 1, 2].includes(Number(body?.durationIdx))
+        ? (Number(body.durationIdx) as 0 | 1 | 2)
+        : 0;
+      const mileageIdx = [0, 1, 2].includes(Number(body?.mileageIdx))
+        ? (Number(body.mileageIdx) as 0 | 1 | 2)
+        : 0;
+
+      total = computePrice(car, durationIdx, mileageIdx);
+      durationLabel = COPY[locale].durationOptions[durationIdx];
+      mileageLabel = COPY[locale].mileageOptions[mileageIdx];
+    }
+
     const priceStr = formatPrice(total, locale);
     const paintLabel = getPaintLabel(paint.id, locale);
-    const durationLabel = COPY[locale].durationOptions[durationIdx];
-    const mileageLabel = COPY[locale].mileageOptions[mileageIdx];
 
     const message =
       locale === "fr"

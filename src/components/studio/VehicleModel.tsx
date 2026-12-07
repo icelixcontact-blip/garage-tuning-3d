@@ -4,13 +4,22 @@ import React, { Suspense, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { FleetVehicle, PAINT_SWATCHES, PaintKey } from "@/lib/fleet";
+import { FleetVehicle, PAINT_SWATCHES, PaintKey, PaintSwatch } from "@/lib/fleet";
 
 interface VehicleModelProps {
   vehicle: FleetVehicle;
   paintId: PaintKey;
   headlightsOn?: boolean;
   instantPaint?: boolean;
+}
+
+function getBaseCoatParams(swatch: PaintSwatch) {
+  const metalness =
+    swatch.metalness >= 0.25
+      ? Math.min(0.72, swatch.metalness + 0.08)
+      : swatch.metalness;
+  const roughness = Math.min(0.32, swatch.roughness + 0.05);
+  return { metalness, roughness };
 }
 
 function createHeadlightFloorTexture(): THREE.CanvasTexture {
@@ -53,6 +62,12 @@ function LoadedVehicle({
     () => (typeof document !== "undefined" ? createHeadlightFloorTexture() : null),
     []
   );
+
+  useEffect(() => {
+    return () => {
+      floorBeamTex?.dispose();
+    };
+  }, [floorBeamTex]);
 
   const swatch = useMemo(
     () => PAINT_SWATCHES.find((p) => p.id === paintId) ?? PAINT_SWATCHES[0],
@@ -115,6 +130,7 @@ function LoadedVehicle({
     const drlMats: THREE.MeshStandardMaterial[] = [];
     const initialSwatch =
       PAINT_SWATCHES.find((p) => p.id === paintId) ?? PAINT_SWATCHES[0];
+    const initialCoat = getBaseCoatParams(initialSwatch);
 
     cloned.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -127,7 +143,7 @@ function LoadedVehicle({
 
       const matName = (origMat.name || "").toLowerCase();
 
-      // 1. Carrosserie vernie (Golf 8 R: CarPaint | BMW M4: Material_692)
+      // 1. Carrosserie vernie bi-couche (base métallisée + vernis clearcoat réaliste)
       if (
         matName === "carpaint" ||
         matName === "material_692" ||
@@ -136,18 +152,20 @@ function LoadedVehicle({
       ) {
         const phys = new THREE.MeshPhysicalMaterial({
           color: new THREE.Color(initialSwatch.hex),
-          metalness: initialSwatch.metalness,
-          roughness: initialSwatch.roughness,
+          metalness: initialCoat.metalness,
+          roughness: initialCoat.roughness,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.03,
-          envMapIntensity: 1.65,
+          clearcoatRoughness: 0.045,
+          ior: 1.52,
+          reflectivity: 0.9,
+          envMapIntensity: 1.15,
         });
         obj.material = phys;
         bodyMats.push(phys);
         return;
       }
 
-      // 2. Vitres fortement teintées sport (évite de rendre l'intérieur)
+      // 2. Vitres fortement teintées diélectriques (effet Fresnel doux, non miroir chromé)
       const isWindow =
         matName === "windows" ||
         matName === "d_glass" ||
@@ -159,12 +177,14 @@ function LoadedVehicle({
 
       if (isWindow) {
         obj.material = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color("#050507"),
-          metalness: 0.85,
-          roughness: 0.05,
+          color: new THREE.Color("#050608"),
+          metalness: 0.06,
+          roughness: 0.07,
+          ior: 1.52,
+          reflectivity: 0.85,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.02,
-          envMapIntensity: 1.5,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 0.85,
           transparent: false,
         });
         return;
@@ -179,10 +199,11 @@ function LoadedVehicle({
       ) {
         obj.material = new THREE.MeshPhysicalMaterial({
           color: new THREE.Color("#FFFFFF"),
-          metalness: 0.1,
+          metalness: 0.08,
           roughness: 0.05,
           transparent: true,
           opacity: 0.16,
+          envMapIntensity: 0.9,
         });
         return;
       }
@@ -199,6 +220,17 @@ function LoadedVehicle({
         meshName.startsWith("sunvisors_")
       ) {
         obj.visible = false;
+        return;
+      }
+
+      // 3b. Golf 8 R : grille/radiateur intérieur derrière le pare-chocs avant en noir mat
+      if (meshName.includes("grilleinterior")) {
+        obj.material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color("#090A0C"),
+          metalness: 0.12,
+          roughness: 0.92,
+          envMapIntensity: 0.35,
+        });
         return;
       }
 
@@ -227,16 +259,21 @@ function LoadedVehicle({
       }
 
       if (matName === "material_753" || meshName.startsWith("rim")) {
-        mat.color.set("#1C1D21");
+        mat.color.set("#16171B");
         mat.metalness = 0.88;
-        mat.roughness = 0.22;
-        mat.envMapIntensity = 1.5;
+        mat.roughness = 0.24;
+        mat.envMapIntensity = 1.45;
+      } else if (meshName.includes("rim_")) {
+        mat.metalness = 0.82;
+        mat.roughness = 0.24;
+        mat.envMapIntensity = 1.45;
       } else if (matName === "material_773") {
         mat.color.set("#3F3F46");
         mat.metalness = 0.75;
         mat.roughness = 0.25;
+        mat.envMapIntensity = 1.1;
       } else {
-        mat.envMapIntensity = 1.35;
+        mat.envMapIntensity = 1.05;
       }
 
       obj.material = mat;
@@ -256,11 +293,12 @@ function LoadedVehicle({
 
   useFrame((_, delta) => {
     targetColor.set(swatch.hex);
+    const targetCoat = getBaseCoatParams(swatch);
     const t = instantPaint ? 1 : 1 - Math.exp(-7.5 * delta);
     for (const mat of bodyMatsRef.current) {
       mat.color.lerp(targetColor, t);
-      mat.metalness = THREE.MathUtils.lerp(mat.metalness, swatch.metalness, t);
-      mat.roughness = THREE.MathUtils.lerp(mat.roughness, swatch.roughness, t);
+      mat.metalness = THREE.MathUtils.lerp(mat.metalness, targetCoat.metalness, t);
+      mat.roughness = THREE.MathUtils.lerp(mat.roughness, targetCoat.roughness, t);
     }
   });
 

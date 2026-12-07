@@ -80,12 +80,66 @@ export const FLEET: FleetVehicle[] = [
 // Golf 8 R placée au centre dès l'ouverture
 export const DEFAULT_CAR_INDEX = 1;
 
+export const MIN_RENTAL_DAYS = 1;
+export const MAX_RENTAL_DAYS = 14;
+export const MIN_MILEAGE_KM = 100;
+export const MAX_LIMITED_MILEAGE_KM = 1500;
+export const MILEAGE_STEP_KM = 50;
+export const UNLIMITED_MILEAGE_VALUE = 1550;
+
 export function computePrice(
   car: FleetVehicle,
   durationIdx: 0 | 1 | 2,
   mileageIdx: 0 | 1 | 2
 ): number {
   return car.baseRates[durationIdx] + car.mileageSupplements[mileageIdx];
+}
+
+export function computeDynamicPrice(
+  car: FleetVehicle,
+  days: number,
+  mileageValue: number
+): number {
+  const clampedDays = Math.min(
+    MAX_RENTAL_DAYS,
+    Math.max(MIN_RENTAL_DAYS, Math.round(days))
+  );
+  const discount = Math.min(0.24, (clampedDays - 1) * 0.018);
+  const durationTotal =
+    Math.round((car.baseRates[0] * clampedDays * (1 - discount)) / 5) * 5;
+
+  const unlimitedSupplement =
+    Math.round((car.mileageSupplements[2] * 1.65) / 10) * 10;
+  const maxLimitedSupplement =
+    Math.round((unlimitedSupplement * 0.78) / 10) * 10;
+
+  let mileageTotal = 0;
+  if (mileageValue > MAX_LIMITED_MILEAGE_KM) {
+    mileageTotal = unlimitedSupplement;
+  } else if (mileageValue > MIN_MILEAGE_KM) {
+    const ratio =
+      (mileageValue - MIN_MILEAGE_KM) /
+      (MAX_LIMITED_MILEAGE_KM - MIN_MILEAGE_KM);
+    mileageTotal = Math.round((ratio * maxLimitedSupplement) / 5) * 5;
+  }
+
+  return durationTotal + mileageTotal;
+}
+
+export function formatDurationLabel(days: number, locale: Locale): string {
+  const d = Math.min(MAX_RENTAL_DAYS, Math.max(MIN_RENTAL_DAYS, Math.round(days)));
+  if (locale === "fr") {
+    return d === 1 ? "1 jour" : `${d} jours`;
+  }
+  return d === 1 ? "1 day" : `${d} days`;
+}
+
+export function formatMileageLabel(mileageValue: number, locale: Locale): string {
+  if (mileageValue > MAX_LIMITED_MILEAGE_KM) {
+    return locale === "fr" ? "Illimité" : "Unlimited";
+  }
+  const formatted = mileageValue.toLocaleString(locale === "fr" ? "fr-FR" : "en-US");
+  return `${formatted} km`;
 }
 
 export function formatPrice(amount: number, locale: Locale): string {

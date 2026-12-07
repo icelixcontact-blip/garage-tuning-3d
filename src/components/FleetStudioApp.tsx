@@ -7,9 +7,16 @@ import { FleetLogo } from "./FleetLogo";
 import {
   DEFAULT_CAR_INDEX,
   FLEET,
+  MAX_RENTAL_DAYS,
+  MILEAGE_STEP_KM,
+  MIN_MILEAGE_KM,
+  MIN_RENTAL_DAYS,
   PAINT_SWATCHES,
   PaintKey,
-  computePrice,
+  UNLIMITED_MILEAGE_VALUE,
+  computeDynamicPrice,
+  formatDurationLabel,
+  formatMileageLabel,
   formatPrice,
   getPaintLabel,
 } from "@/lib/fleet";
@@ -20,21 +27,30 @@ const StudioScene = dynamic(
   { ssr: false }
 );
 
+function getSliderTrackStyle(value: number, min: number, max: number): React.CSSProperties {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return {
+    background: `linear-gradient(to right, rgba(255, 255, 255, 0.85) ${pct}%, rgba(255, 255, 255, 0.18) ${pct}%)`,
+  };
+}
+
 export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
-  const [view, setView] = useState<"carousel" | "transitioning" | "studio">("carousel");
+  const [view, setView] = useState<"carousel" | "waiting" | "fading" | "studio">("carousel");
   const [activeIndex, setActiveIndex] = useState<number>(DEFAULT_CAR_INDEX);
+  const [readyCarId, setReadyCarId] = useState<string | null>(null);
 
   // État calibré d'allumage des phares
   const [litIndex, setLitIndex] = useState<number | null>(null);
   const [lightFadeMs, setLightFadeMs] = useState<number>(450);
   const timersRef = useRef<number[]>([]);
+  const revealTimerRef = useRef<number | null>(null);
 
   // Configuration Studio 3D
   const activeCar = FLEET[activeIndex];
   const [paintId, setPaintId] = useState<PaintKey>(FLEET[DEFAULT_CAR_INDEX].defaultPaint);
-  const [mileageIdx, setMileageIdx] = useState<0 | 1 | 2>(1);
-  const [durationIdx, setDurationIdx] = useState<0 | 1 | 2>(0);
+  const [days, setDays] = useState<number>(1);
+  const [mileageValue, setMileageValue] = useState<number>(250);
   const [sendingWa, setSendingWa] = useState(false);
 
   const t = COPY[locale];
@@ -46,8 +62,19 @@ export function FleetStudioApp() {
     timersRef.current = [];
   }, []);
 
-  // À l'ouverture : démarre phares éteints ~150ms puis fondu fluide 450ms
+  const clearRevealTimer = useCallback(() => {
+    if (revealTimerRef.current !== null) {
+      window.clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+  }, []);
+
+  // À l'ouverture : précharge immédiatement le modèle central (priorité absolue) + allumage phares carrousel
   useEffect(() => {
+    import("./studio/VehicleModel").then((m) => {
+      m.preloadVehicleModel(FLEET[DEFAULT_CAR_INDEX].modelPath);
+    });
+
     clearLightTimers();
     setLitIndex(null);
     const id = window.setTimeout(() => {
@@ -55,42 +82,77 @@ export function FleetStudioApp() {
       setLitIndex(DEFAULT_CAR_INDEX);
     }, 150);
     timersRef.current.push(id);
-    return clearLightTimers;
-  }, [clearLightTimers]);
+    return () => {
+      clearLightTimers();
+      clearRevealTimer();
+    };
+  }, [clearLightTimers, clearRevealTimer]);
 
-  // Préchargement malin : après 1 seconde d'arrêt sur une voiture du carrousel, précharge son .glb Draco
+  const startRevealFade = useCallback(() => {
+    clearRevealTimer();
+    setLightFadeMs(200);
+    setLitIndex(activeIndex);
+    setView("fading");
+    revealTimerRef.current = window.setTimeout(() => {
+      setView("studio");
+      revealTimerRef.current = null;
+    }, 250);
+  }, [activeIndex, clearRevealTimer]);
+
+  const handleSceneReady = useCallback(
+    (vehicleId: string) => {
+      setReadyCarId(vehicleId);
+      // Une fois la voiture centrale prête, précharge le reste de la flotte en arrière-plan
+      import("./studio/VehicleModel").then((m) => {
+        for (const car of FLEET) {
+          if (car.modelPath !== FLEET[DEFAULT_CAR_INDEX].modelPath) {
+            m.preloadVehicleModel(car.modelPath);
+          }
+        }
+      });
+    },
+    []
+  );
+
+  // Si l'utilisateur avait cliqué "CONFIGURER" avant la fin du premier rendu 3D, déclenche le fondu dès que prêt
   useEffect(() => {
-    if (view !== "carousel") return;
-    const targetPath = FLEET[activeIndex].modelPath;
-    const id = window.setTimeout(() => {
-      import("./studio/VehicleModel").then((m) => m.preloadVehicleModel(targetPath));
-    }, 1000);
-    return () => window.clearTimeout(id);
-  }, [activeIndex, view]);
+    if (view === "waiting" && readyCarId === activeCar.id) {
+      startRevealFade();
+    }
+  }, [view, readyCarId, activeCar.id, startRevealFade]);
 
   // Changement de véhicule (glissement 550ms + extinction immédiate 150ms + allumage délai 150ms / durée 400ms)
   const selectCarouselCar = useCallback(
     (nextIdx: number) => {
+      if (view !== "carousel") return;
       const normalized = (nextIdx + FLEET.length) % FLEET.length;
       if (normalized === activeIndex) return;
 
       clearLightTimers();
-      // Extinction immédiate (150ms) de la voiture qui quitte le centre
       setLightFadeMs(150);
       setLitIndex(null);
 
       setActiveIndex(normalized);
       setPaintId(FLEET[normalized].defaultPaint);
 
-      // Allumage pendant le déplacement : délai 150ms + fondu 400ms = 550ms exacts à l'arrivée au centre
       const onTimer = window.setTimeout(() => {
         setLightFadeMs(400);
         setLitIndex(normalized);
       }, 150);
       timersRef.current.push(onTimer);
     },
-    [activeIndex, clearLightTimers]
+    [activeIndex, clearLightTimers, view]
   );
+
+  const handleEnterStudio = useCallback(() => {
+    if (view !== "carousel") return;
+    setPaintId(activeCar.defaultPaint);
+    if (readyCarId === activeCar.id) {
+      startRevealFade();
+    } else {
+      setView("waiting");
+    }
+  }, [view, activeCar.defaultPaint, activeCar.id, readyCarId, startRevealFade]);
 
   // Navigation clavier sur le carrousel
   useEffect(() => {
@@ -102,19 +164,10 @@ export function FleetStudioApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, activeIndex, selectCarouselCar]);
-
-  const handleEnterStudio = () => {
-    if (view !== "carousel") return;
-    setPaintId(activeCar.defaultPaint);
-    setView("transitioning");
-    window.setTimeout(() => {
-      setView("studio");
-    }, 420);
-  };
+  }, [view, activeIndex, selectCarouselCar, handleEnterStudio]);
 
   const handleBackToCarousel = () => {
+    clearRevealTimer();
     setView("carousel");
     clearLightTimers();
     setLitIndex(null);
@@ -135,8 +188,8 @@ export function FleetStudioApp() {
         body: JSON.stringify({
           carId: activeCar.id,
           paintId,
-          mileageIdx,
-          durationIdx,
+          days,
+          mileageValue,
           locale,
         }),
       });
@@ -149,8 +202,10 @@ export function FleetStudioApp() {
     }
   }
 
-  const totalPrice = computePrice(activeCar, durationIdx, mileageIdx);
-  const inStudioOrTransition = view === "transitioning" || view === "studio";
+  const totalPrice = computeDynamicPrice(activeCar, days, mileageValue);
+  const studioActive = view === "fading" || view === "studio";
+  const dayUnitShort = locale === "fr" ? "j" : "d";
+  const unlimitedLabel = locale === "fr" ? "Illimité" : "Unlimited";
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
@@ -208,25 +263,27 @@ export function FleetStudioApp() {
         </div>
       </header>
 
-      {/* COUCHE STUDIO 3D (montée dès le clic pour une transition zoom frontale -> 3/4 sans coupure) */}
-      {inStudioOrTransition && (
-        <div
-          className={`absolute inset-0 z-10 transition-opacity duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
-            view === "studio" ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          <StudioScene vehicle={activeCar} paintId={paintId} headlightsOn={true} />
-        </div>
-      )}
+      {/* COUCHE STUDIO 3D : déjà montée et pré-rendue en arrière-plan pour un affichage instantané */}
+      <div
+        className={`absolute inset-0 z-10 ${
+          studioActive ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+      >
+        <StudioScene
+          vehicle={activeCar}
+          paintId={paintId}
+          headlightsOn={true}
+          active={studioActive}
+          onReady={handleSceneReady}
+        />
+      </div>
 
-      {/* ÉCRAN 1 : CARROUSEL DE FACE (.webp phares éteints / allumés) */}
+      {/* ÉCRAN 1 : CARROUSEL DE FACE (.webp) — reste affiché jusqu'à la 1ère frame 3D puis fondu 250ms */}
       {view !== "studio" && (
         <section
           aria-label={t.chooseVehicle}
-          className={`relative z-20 flex h-full w-full flex-col justify-between pb-10 pt-20 transition-[opacity,transform] duration-[420ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
-            view === "transitioning"
-              ? "pointer-events-none scale-[1.09] opacity-0"
-              : "scale-100 opacity-100"
+          className={`relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-10 pt-20 transition-opacity duration-[250ms] ease-out ${
+            view === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
           {/* Sol sombre légèrement réfléchissant */}
@@ -336,7 +393,8 @@ export function FleetStudioApp() {
             <button
               type="button"
               onClick={handleEnterStudio}
-              className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              disabled={view !== "carousel"}
+              className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               {t.configure}
             </button>
@@ -392,71 +450,94 @@ export function FleetStudioApp() {
               </h2>
             </div>
 
-            {/* Slider Kilométrage */}
+            {/* Slider Durée continu : 1 à 14 jours */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-baseline justify-between text-[12px]">
-                <span className="text-[#8A8A8E]">{t.mileage}</span>
-                <span className="font-medium text-[#FFFFFF]">
-                  {t.mileageOptions[mileageIdx]}
+                <span className="text-[#8A8A8E]">{t.duration}</span>
+                <span className="font-medium tabular-nums text-[#FFFFFF]">
+                  {formatDurationLabel(days, locale)}
                 </span>
               </div>
               <input
                 type="range"
-                min={0}
-                max={2}
+                min={MIN_RENTAL_DAYS}
+                max={MAX_RENTAL_DAYS}
                 step={1}
-                aria-label={t.mileage}
-                value={mileageIdx}
-                onChange={(e) => setMileageIdx(Number(e.target.value) as 0 | 1 | 2)}
+                aria-label={t.duration}
+                value={days}
+                onChange={(e) => setDays(Number(e.target.value))}
+                style={getSliderTrackStyle(days, MIN_RENTAL_DAYS, MAX_RENTAL_DAYS)}
                 className="studio-slider"
               />
-              <div className="flex justify-between text-[11px] text-[#8A8A8E]">
-                {t.mileageOptions.map((opt, i) => (
+              <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
+                {[1, 7, 14].map((preset) => (
                   <button
-                    key={opt}
+                    key={preset}
                     type="button"
-                    onClick={() => setMileageIdx(i as 0 | 1 | 2)}
+                    onClick={() => setDays(preset)}
                     className={`transition-colors duration-150 ${
-                      mileageIdx === i ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
+                      days === preset ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
                     }`}
                   >
-                    {opt}
+                    {preset} {dayUnitShort}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Slider Durée */}
+            {/* Slider Kilométrage continu : 100 km à 1 500 km (pas 50 km) + Illimité */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-baseline justify-between text-[12px]">
-                <span className="text-[#8A8A8E]">{t.duration}</span>
-                <span className="font-medium text-[#FFFFFF]">
-                  {t.durationOptions[durationIdx]}
+                <span className="text-[#8A8A8E]">{t.mileage}</span>
+                <span className="font-medium tabular-nums text-[#FFFFFF]">
+                  {formatMileageLabel(mileageValue, locale)}
                 </span>
               </div>
               <input
                 type="range"
-                min={0}
-                max={2}
-                step={1}
-                aria-label={t.duration}
-                value={durationIdx}
-                onChange={(e) => setDurationIdx(Number(e.target.value) as 0 | 1 | 2)}
+                min={MIN_MILEAGE_KM}
+                max={UNLIMITED_MILEAGE_VALUE}
+                step={MILEAGE_STEP_KM}
+                aria-label={t.mileage}
+                value={mileageValue}
+                onChange={(e) => setMileageValue(Number(e.target.value))}
+                style={getSliderTrackStyle(
+                  mileageValue,
+                  MIN_MILEAGE_KM,
+                  UNLIMITED_MILEAGE_VALUE
+                )}
                 className="studio-slider"
               />
-              <div className="flex justify-between text-[11px] text-[#8A8A8E]">
-                {t.durationOptions.map((opt, i) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => setDurationIdx(i as 0 | 1 | 2)}
-                    className={`transition-colors duration-150 ${
-                      durationIdx === i ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
+              <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
+                <button
+                  type="button"
+                  onClick={() => setMileageValue(100)}
+                  className={`transition-colors duration-150 ${
+                    mileageValue === 100 ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
+                  }`}
+                >
+                  100 km
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMileageValue(800)}
+                  className={`transition-colors duration-150 ${
+                    mileageValue === 800 ? "text-[#FFFFFF]" : "hover:text-[#FFFFFF]/80"
+                  }`}
+                >
+                  800 km
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMileageValue(UNLIMITED_MILEAGE_VALUE)}
+                  className={`transition-colors duration-150 ${
+                    mileageValue === UNLIMITED_MILEAGE_VALUE
+                      ? "text-[#FFFFFF]"
+                      : "hover:text-[#FFFFFF]/80"
+                  }`}
+                >
+                  {unlimitedLabel}
+                </button>
               </div>
             </div>
 
