@@ -74,6 +74,17 @@ export function FleetStudioApp() {
     import("./studio/VehicleModel").then((m) => {
       m.preloadVehicleModel(FLEET[DEFAULT_CAR_INDEX].modelPath);
     });
+    for (const car of FLEET) {
+      for (const src of [
+        car.carouselOff,
+        car.carouselOn,
+        `/carousel/${car.id}-left.webp`,
+        `/carousel/${car.id}-right.webp`,
+      ]) {
+        const img = new window.Image();
+        img.src = src;
+      }
+    }
 
     clearLightTimers();
     setLitIndex(null);
@@ -207,14 +218,30 @@ export function FleetStudioApp() {
   const dayUnitShort = locale === "fr" ? "j" : "d";
   const unlimitedLabel = locale === "fr" ? "Illimité" : "Unlimited";
 
+  const prevIndexRef = useRef<number>(DEFAULT_CAR_INDEX);
+  useEffect(() => {
+    prevIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  const getCircularOffset = (idx: number, baseIdx: number) => {
+    const raw = (idx - baseIdx + FLEET.length) % FLEET.length;
+    return raw > Math.floor(FLEET.length / 2) ? raw - FLEET.length : raw;
+  };
+
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
-      {/* Fine barre LED blanche lumineuse horizontale zénithale */}
+      {/* Néon LED horizontal blanc au plafond (visible en haut + reflété sur la carrosserie 3D) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center pt-3"
+        className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
       >
-        <div className="h-[1px] w-[min(560px,70vw)] bg-gradient-to-r from-transparent via-white/80 to-transparent" />
+        <div
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.92) 7%, #FFFFFF 50%, rgba(255,255,255,0.92) 93%, transparent 100%)",
+          }}
+          className="h-[2.5px] w-[min(700px,56vw)] rounded-full shadow-[0_0_18px_3px_rgba(255,255,255,0.78),0_0_44px_8px_rgba(220,235,255,0.28)]"
+        />
       </div>
 
       {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
@@ -278,35 +305,39 @@ export function FleetStudioApp() {
         />
       </div>
 
-      {/* ÉCRAN 1 : CARROUSEL DE FACE (.webp) — reste affiché jusqu'à la 1ère frame 3D puis fondu 250ms */}
+      {/* ÉCRAN 1 : CARROUSEL SHOWROOM 3 VOITURES (.webp) — fondu puis transition zoom fluide vers Studio 3D */}
       {view !== "studio" && (
         <section
           aria-label={t.chooseVehicle}
-          className={`relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-10 pt-20 transition-opacity duration-[250ms] ease-out ${
+          className={`relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-20 transition-opacity duration-[250ms] ease-out sm:pt-22 ${
             view === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          {/* Sol sombre légèrement réfléchissant */}
+          {/* Légère nappe de sol béton gris anthracite très sombre sous les 3 véhicules */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[38vh] bg-gradient-to-t from-[#0B0C0E]/75 via-[#07080A]/30 to-transparent"
+            style={{
+              background:
+                "radial-gradient(ellipse 80% 70% at 50% 100%, rgba(30, 33, 40, 0.44) 0%, rgba(12, 14, 18, 0.18) 58%, transparent 100%)",
+            }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[38vh]"
           />
 
-          {/* Titre centré en haut en lettres fines blanches */}
-          <div className="relative z-10 text-center">
-            <h1 className="text-[13px] font-light tracking-[0.34em] text-[#FFFFFF]/90 sm:text-[15px]">
+          {/* Titre centré en haut en lettres fines blanches sous le néon */}
+          <div className="relative z-30 text-center">
+            <h1 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
               {t.chooseVehicle}
             </h1>
           </div>
 
-          {/* Scène d'alignement frontal des véhicules */}
-          <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden">
+          {/* Scène showroom pleine hauteur centrée exactement comme le Canvas 3D */}
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
             {/* Flèche gauche fine */}
             <button
               type="button"
               aria-label={t.prevVehicle}
               onClick={() => selectCarouselCar(activeIndex - 1)}
-              className="absolute left-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+              className="pointer-events-auto absolute left-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
             >
               <ChevronLeft className="h-6 w-6 stroke-[1.25]" />
             </button>
@@ -316,17 +347,23 @@ export function FleetStudioApp() {
               type="button"
               aria-label={t.nextVehicle}
               onClick={() => selectCarouselCar(activeIndex + 1)}
-              className="absolute right-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+              className="pointer-events-auto absolute right-4 z-30 flex h-11 w-11 items-center justify-center text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
             >
               <ChevronRight className="h-6 w-6 stroke-[1.25]" />
             </button>
 
-            {/* Voitures alignées côte à côte de face (glissement 550ms) */}
+            {/* 3 voitures visibles : centrale allumée de face + latérales 3/4 vers l'intérieur dans la pénombre */}
             <div className="relative flex h-full w-full items-center justify-center">
               {FLEET.map((car, idx) => {
-                const offset = idx - activeIndex;
+                const offset = getCircularOffset(idx, activeIndex);
+                const prevOffset = getCircularOffset(idx, prevIndexRef.current);
+                const wrapped = Math.abs(offset - prevOffset) > 1;
                 const isCenter = offset === 0;
                 const isLit = litIndex === idx;
+                const sideSrc =
+                  offset < 0
+                    ? `/carousel/${car.id}-left.webp`
+                    : `/carousel/${car.id}-right.webp`;
 
                 return (
                   <div
@@ -339,36 +376,58 @@ export function FleetStudioApp() {
                       }
                     }}
                     style={{
-                      transform: `translate3d(calc(${offset} * min(38vw, 470px)), ${
-                        isCenter ? "0px" : "-10px"
-                      }, 0) scale(${isCenter ? 1 : 0.72})`,
-                      opacity: Math.abs(offset) > 1 ? 0 : isCenter ? 1 : 0.36,
+                      transform: `translate3d(calc(${offset} * min(31vw, 445px)), ${
+                        isCenter ? "-8px" : "-18px"
+                      }, 0) scale(${isCenter ? 1 : 0.8})`,
+                      opacity: isCenter ? 1 : 0.9,
                       zIndex: isCenter ? 20 : 10,
+                      transitionProperty: wrapped ? "none" : "transform, opacity",
+                      ...(isCenter
+                        ? {}
+                        : {
+                            WebkitMaskImage:
+                              "radial-gradient(ellipse 72% 84% at 50% 56%, #000 56%, transparent 94%)",
+                            maskImage:
+                              "radial-gradient(ellipse 72% 84% at 50% 56%, #000 56%, transparent 94%)",
+                          }),
                     }}
-                    className="absolute flex w-[min(86vw,780px)] cursor-pointer items-center justify-center transition-[transform,opacity] duration-[550ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
+                    className="pointer-events-auto absolute flex w-[min(100vw,160dvh)] cursor-pointer items-center justify-center duration-[550ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
                   >
                     <div className="relative aspect-[16/10] w-full">
-                      {/* Image de base : phares éteints */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={car.carouselOff}
-                        alt={`${car.brand} ${car.name}`}
-                        draggable={false}
-                        className="absolute inset-0 h-full w-full object-contain"
-                      />
-                      {/* Surcouche exacte : phares allumés + reflet au sol */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={car.carouselOn}
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        style={{
-                          opacity: isLit ? 1 : 0,
-                          transition: `opacity ${lightFadeMs}ms cubic-bezier(0.16, 1, 0.3, 1)`,
-                        }}
-                        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                      />
+                      {isCenter ? (
+                        <>
+                          {/* Voiture centrale : phares éteints */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={car.carouselOff}
+                            alt={`${car.brand} ${car.name}`}
+                            draggable={false}
+                            className="absolute inset-0 h-full w-full object-contain"
+                          />
+                          {/* Surcouche : phares allumés + double faisceau reflété au sol */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={car.carouselOn}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            style={{
+                              opacity: isLit ? 1 : 0,
+                              transition: `opacity ${lightFadeMs}ms cubic-bezier(0.16, 1, 0.3, 1)`,
+                            }}
+                            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                          />
+                        </>
+                      ) : (
+                        /* Voitures latérales : 3/4 vers l'intérieur, phares éteints, pénombre showroom */
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={sideSrc}
+                          alt={`${car.brand} ${car.name}`}
+                          draggable={false}
+                          className="absolute inset-0 h-full w-full object-contain"
+                        />
+                      )}
                     </div>
                   </div>
                 );
@@ -377,7 +436,7 @@ export function FleetStudioApp() {
           </div>
 
           {/* Nom du modèle + bouton blanc sobre CONFIGURER en bas au centre */}
-          <div className="relative z-10 flex flex-col items-center gap-4">
+          <div className="relative z-30 flex flex-col items-center gap-3.5">
             <div className="text-center">
               <p className="text-[11px] font-normal uppercase tracking-[0.26em] text-[#8A8A8E]">
                 {activeCar.brand}
