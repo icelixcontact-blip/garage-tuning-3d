@@ -13,6 +13,7 @@ import {
   MIN_RENTAL_DAYS,
   PAINT_SWATCHES,
   PaintKey,
+  SHOWROOM_BG_IMAGE,
   UNLIMITED_MILEAGE_VALUE,
   computeDynamicPrice,
   formatDurationLabel,
@@ -159,8 +160,22 @@ export function FleetStudioApp() {
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#020203] text-[#FFFFFF] select-none">
-      {/* SHOWROOM & STUDIO 3D PERSISTANTS : le <Canvas> n'est jamais démonté */}
-      <div className="absolute inset-0 z-10 pointer-events-auto">
+      {/* Décor garage 2D affiché instantanément (0 ms) derrière le Canvas 3D transparent */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={SHOWROOM_BG_IMAGE}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center"
+      />
+
+      {/* SHOWROOM & STUDIO 3D PERSISTANTS : fondu rapide 300ms dès que les voitures sont prêtes */}
+      <div
+        className={`absolute inset-0 z-10 pointer-events-auto transition-opacity duration-300 ease-out ${
+          sceneReady ? "opacity-100" : "opacity-0"
+        }`}
+      >
         <StudioScene
           slots={carouselSlots}
           virtualIndex={virtualIndex}
@@ -168,37 +183,6 @@ export function FleetStudioApp() {
           paintId={paintId}
           onSelectOffset={handleSelectOffset}
           onReady={handleSceneReady}
-        />
-      </div>
-
-      {/* Voile d'entrée doux uniquement au premier montage WebGL */}
-      <div
-        aria-hidden={sceneReady}
-        className={`pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-[#020203] transition-opacity duration-500 ease-out ${
-          sceneReady ? "opacity-0" : "opacity-100"
-        }`}
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <p className="text-[11px] uppercase tracking-[0.28em] text-[#8A8A8E]">
-            {activeCar.brand}
-          </p>
-          <p className="text-[20px] font-light tracking-[0.04em] text-[#FFFFFF]">
-            {activeCar.name}
-          </p>
-        </div>
-      </div>
-
-      {/* Vraie barre néon LED blanche lumineuse tout en haut */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
-      >
-        <div
-          style={{
-            boxShadow:
-              "0 0 10px #fff, 0 0 25px rgba(210, 235, 255, 0.7), 0 0 50px rgba(180, 220, 255, 0.35)",
-          }}
-          className="h-[2px] w-[min(680px,56vw)] rounded-full bg-[#FFFFFF]"
         />
       </div>
 

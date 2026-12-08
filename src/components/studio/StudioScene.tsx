@@ -5,7 +5,6 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Environment,
   Lightformer,
-  MeshReflectorMaterial,
   OrbitControls,
 } from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
@@ -15,22 +14,21 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { FleetVehicle, PaintKey } from "@/lib/fleet";
 import { VehicleModel, preloadVehicleModel } from "./VehicleModel";
 
-// Caméra showroom reculée pour respecter l'échelle de la référence :
-// grand espace noir vide en haut + grand sol béton visible au premier plan
-export const SHOWROOM_CAM_POS: [number, number, number] = [0, 1.15, 8.2];
-export const SHOWROOM_CAM_TARGET: [number, number, number] = [0, 0.55, 0];
-export const SHOWROOM_CAM_FOV = 30;
+// Caméra basse alignée sur la perspective du sol béton de /cars/showroom-bg.jpg
+export const SHOWROOM_CAM_POS: [number, number, number] = [0, 1.05, 8.6];
+export const SHOWROOM_CAM_TARGET: [number, number, number] = [0, 0.78, 0];
+export const SHOWROOM_CAM_FOV = 28;
 
 // Cadrage configurateur 3/4 centré sur la voiture centrale (z = 0.4)
-export const STUDIO_34_POS: [number, number, number] = [3.55, 1.32, 5.15];
-export const STUDIO_34_TARGET: [number, number, number] = [0.18, 0.52, 0.32];
-export const STUDIO_34_MOBILE_POS: [number, number, number] = [3.45, 1.35, 5.4];
+export const STUDIO_34_POS: [number, number, number] = [3.45, 1.28, 5.2];
+export const STUDIO_34_TARGET: [number, number, number] = [0.18, 0.52, 0.35];
+export const STUDIO_34_MOBILE_POS: [number, number, number] = [3.4, 1.32, 5.45];
 export const STUDIO_34_MOBILE_TARGET: [number, number, number] = [0, 0.52, 0.4];
 
 // Positions showroom des 3 véhicules alignés de face (rotation Y = 0)
 const CENTER_CAR_X = 0;
 const CENTER_CAR_Z = 0.4;
-const SIDE_CAR_X = 3.4;
+const SIDE_CAR_X = 3.25;
 const SIDE_CAR_Z = -0.8;
 
 const COLOR_DRL_ON = new THREE.Color("#e8f4ff");
@@ -42,132 +40,6 @@ function getCircularOffset(idx: number, baseIdx: number, count: number): number 
   return raw > Math.floor(count / 2) ? raw - count : raw;
 }
 
-/**
- * Texture procédurale légère (512x512) de béton ciré sombre
- * pour donner un vrai grain satiné aux reflets des phares.
- */
-function createConcreteFloorTextures(): {
-  roughnessMap: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
-} {
-  const size = 512;
-  const heightField = new Float32Array(size * size);
-
-  const roughCanvas = document.createElement("canvas");
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const rCtx = roughCanvas.getContext("2d")!;
-
-  const normalCanvas = document.createElement("canvas");
-  normalCanvas.width = size;
-  normalCanvas.height = size;
-  const nCtx = normalCanvas.getContext("2d")!;
-
-  rCtx.fillStyle = "rgb(155, 155, 155)";
-  rCtx.fillRect(0, 0, size, size);
-
-  let seed = 4242;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let i = 0; i < 140; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const rad = 20 + rand() * 68;
-    const light = rand() > 0.5;
-    const alpha = 0.04 + rand() * 0.06;
-    const rVal = light ? 128 : 185;
-
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        const gx = x + ox;
-        const gy = y + oy;
-        if (gx + rad < 0 || gx - rad > size || gy + rad < 0 || gy - rad > size) {
-          continue;
-        }
-        const gR = rCtx.createRadialGradient(gx, gy, 2, gx, gy, rad);
-        gR.addColorStop(0, `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha * 1.8})`);
-        gR.addColorStop(1, "rgba(155, 155, 155, 0)");
-        rCtx.fillStyle = gR;
-        rCtx.beginPath();
-        rCtx.arc(gx, gy, rad, 0, Math.PI * 2);
-        rCtx.fill();
-      }
-    }
-  }
-
-  const rImg = rCtx.getImageData(0, 0, size, size);
-  const rawField = new Float32Array(size * size);
-  for (let idx = 0, p = 0; idx < rImg.data.length; idx += 4, p++) {
-    const g = (rand() - 0.5) * 14;
-    const v = Math.max(105, Math.min(205, rImg.data[idx] + g));
-    rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = v;
-    rawField[p] = v / 255;
-  }
-  rCtx.putImageData(rImg, 0, 0);
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let sum = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const wx = (x + dx + size) % size;
-          const wy = (y + dy + size) % size;
-          sum += rawField[wy * size + wx];
-        }
-      }
-      heightField[y * size + x] = sum / 9;
-    }
-  }
-
-  const nImg = nCtx.createImageData(size, size);
-  const strength = 0.75;
-  const sampleH = (x: number, y: number) =>
-    heightField[((y + size) % size) * size + ((x + size) % size)];
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const tl = sampleH(x - 1, y - 1);
-      const t = sampleH(x, y - 1);
-      const tr = sampleH(x + 1, y - 1);
-      const l = sampleH(x - 1, y);
-      const r = sampleH(x + 1, y);
-      const bl = sampleH(x - 1, y + 1);
-      const b = sampleH(x, y + 1);
-      const br = sampleH(x + 1, y + 1);
-
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const len = Math.hypot(dx, dy, dz) || 1;
-
-      const i = (y * size + x) * 4;
-      nImg.data[i] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
-      nImg.data[i + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
-      nImg.data[i + 2] = Math.round(((dz / len) * 0.5 + 0.5) * 255);
-      nImg.data[i + 3] = 255;
-    }
-  }
-  nCtx.putImageData(nImg, 0, 0);
-
-  const setupTex = (canvas: HTMLCanvasElement) => {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(8, 8);
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
-    return tex;
-  };
-
-  return {
-    roughnessMap: setupTex(roughCanvas),
-    normalMap: setupTex(normalCanvas),
-  };
-}
-
 function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement("canvas");
@@ -175,10 +47,10 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   const half = size / 2;
-  const grad = ctx.createRadialGradient(half, half, size * 0.1, half, half, half);
-  grad.addColorStop(0.0, "rgba(0, 0, 0, 0.92)");
-  grad.addColorStop(0.45, "rgba(0, 0, 0, 0.72)");
-  grad.addColorStop(0.75, "rgba(0, 0, 0, 0.25)");
+  const grad = ctx.createRadialGradient(half, half, size * 0.08, half, half, half);
+  grad.addColorStop(0.0, "rgba(0, 0, 0, 0.88)");
+  grad.addColorStop(0.45, "rgba(0, 0, 0, 0.65)");
+  grad.addColorStop(0.76, "rgba(0, 0, 0, 0.2)");
   grad.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -197,11 +69,11 @@ function createBeamStreakTexture(): THREE.CanvasTexture {
   ctx.clearRect(0, 0, w, h);
 
   const vGrad = ctx.createLinearGradient(0, 0, 0, h);
-  vGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
-  vGrad.addColorStop(0.12, "rgba(255, 255, 255, 0.42)");
-  vGrad.addColorStop(0.45, "rgba(230, 238, 255, 0.2)");
-  vGrad.addColorStop(0.82, "rgba(210, 224, 255, 0.05)");
-  vGrad.addColorStop(1.0, "rgba(205, 218, 255, 0.0)");
+  vGrad.addColorStop(0.0, "rgba(232, 244, 255, 0.0)");
+  vGrad.addColorStop(0.14, "rgba(232, 244, 255, 0.34)");
+  vGrad.addColorStop(0.48, "rgba(220, 236, 255, 0.16)");
+  vGrad.addColorStop(0.84, "rgba(210, 228, 255, 0.04)");
+  vGrad.addColorStop(1.0, "rgba(205, 224, 255, 0.0)");
 
   ctx.fillStyle = vGrad;
   ctx.fillRect(0, 0, w, h);
@@ -209,9 +81,9 @@ function createBeamStreakTexture(): THREE.CanvasTexture {
   ctx.globalCompositeOperation = "destination-in";
   const hGrad = ctx.createLinearGradient(0, 0, w, 0);
   hGrad.addColorStop(0.0, "rgba(0,0,0,0)");
-  hGrad.addColorStop(0.32, "rgba(0,0,0,0.55)");
+  hGrad.addColorStop(0.28, "rgba(0,0,0,0.5)");
   hGrad.addColorStop(0.5, "rgba(0,0,0,1)");
-  hGrad.addColorStop(0.68, "rgba(0,0,0,0.55)");
+  hGrad.addColorStop(0.72, "rgba(0,0,0,0.5)");
   hGrad.addColorStop(1.0, "rgba(0,0,0,0)");
   ctx.fillStyle = hGrad;
   ctx.fillRect(0, 0, w, h);
@@ -264,20 +136,10 @@ function isCarPaintMesh(mesh: THREE.Mesh): boolean {
 }
 
 /**
- * Sol béton ciré sombre satiné avec MeshReflectorMaterial léger
- * pour refléter les traînées lumineuses des phares.
+ * Sol invisible captant uniquement les ombres portées sous les pneus
+ * (laisse apparaître le vrai sol béton de /cars/showroom-bg.jpg).
  */
-function ConcreteShowroomFloor() {
-  const concrete = useMemo(() => createConcreteFloorTextures(), []);
-  const normalScale = useMemo(() => new THREE.Vector2(0.14, 0.14), []);
-
-  useEffect(() => {
-    return () => {
-      concrete.roughnessMap.dispose();
-      concrete.normalMap.dispose();
-    };
-  }, [concrete]);
-
+function ShadowCatcherFloor() {
   return (
     <mesh
       rotation={[-Math.PI / 2, 0, 0]}
@@ -285,66 +147,33 @@ function ConcreteShowroomFloor() {
       receiveShadow
       renderOrder={0}
     >
-      <planeGeometry args={[42, 42]} />
-      <MeshReflectorMaterial
-        resolution={512}
-        blur={[300, 100]}
-        mixBlur={1}
-        mixStrength={1.8}
-        roughness={0.65}
-        metalness={0.2}
-        color="#121418"
-        roughnessMap={concrete.roughnessMap}
-        normalMap={concrete.normalMap}
-        normalScale={normalScale}
-        mirror={0.35}
-        depthScale={0.4}
-        minDepthThreshold={0.4}
-        maxDepthThreshold={1.4}
-      />
+      <planeGeometry args={[36, 36]} />
+      <shadowMaterial transparent opacity={0.55} color="#000000" />
     </mesh>
   );
 }
 
 /**
- * Environnement sombre avec une seule grande barre lumineuse blanche au-dessus
- * pour créer les reflets nets sur le pare-brise et le capot.
+ * Environnement léger (resolution=128) avec un unique grand Lightformer rectangulaire
+ * horizontal au plafond pour imiter le néon du garage sans tache ronde sur les pare-brises.
  */
 function ShowroomEnvironment() {
   return (
-    <Environment resolution={256} frames={1}>
+    <Environment resolution={128} frames={1}>
       <group>
         <mesh scale={30}>
-          <sphereGeometry args={[1, 24, 16]} />
-          <meshBasicMaterial color="#020203" side={THREE.BackSide} />
+          <sphereGeometry args={[1, 20, 14]} />
+          <meshBasicMaterial color="#0b0c10" side={THREE.BackSide} />
         </mesh>
 
-        {/* Grande barre néon blanche au plafond */}
+        {/* Unique grande barre néon horizontale au plafond (reflet net sur pare-brise et capot) */}
         <Lightformer
           form="rect"
           intensity={3.0}
-          position={[0, 4.8, 1.4]}
+          position={[0, 4.8, 1.2]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[13, 0.24, 1]}
+          scale={[13, 0.22, 1]}
           color="#FFFFFF"
-        />
-
-        {/* Lignes rasantes latérales subtiles pour sculpter les courbes dans la pénombre */}
-        <Lightformer
-          form="rect"
-          intensity={0.95}
-          position={[-6.8, 2.2, 0.4]}
-          rotation={[0, Math.PI / 2, 0]}
-          scale={[8.5, 0.22, 1]}
-          color="#DCE8FF"
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.95}
-          position={[6.8, 2.2, 0.4]}
-          rotation={[0, -Math.PI / 2, 0]}
-          scale={[8.5, 0.22, 1]}
-          color="#DCE8FF"
         />
       </group>
     </Environment>
@@ -352,259 +181,44 @@ function ShowroomEnvironment() {
 }
 
 /**
- * SpotLight doux centré uniquement sur la voiture du milieu
- * (les voitures latérales restent dans la pénombre).
+ * Léger halo lumineux doux projeté sur le sol béton devant les phares
+ * de la voiture centrale uniquement (zéro pointLight/spotLight = zéro tache ronde sur les vitres).
  */
-function CenterCarSpotLight({ view }: { view: "carousel" | "studio" }) {
-  const { scene } = useThree();
-  const spotRef = useRef<THREE.SpotLight>(null);
-  const target = useMemo(() => {
-    const o = new THREE.Object3D();
-    o.position.set(CENTER_CAR_X, 0.5, CENTER_CAR_Z);
-    return o;
-  }, []);
-
-  useEffect(() => {
-    scene.add(target);
-    if (spotRef.current) {
-      spotRef.current.target = target;
-    }
-    return () => {
-      scene.remove(target);
-    };
-  }, [scene, target]);
-
-  useFrame((_, delta) => {
-    if (!spotRef.current) return;
-    const t = 1 - Math.exp(-5 * delta);
-    const desiredIntensity = view === "studio" ? 36 : 26;
-    const desiredAngle = view === "studio" ? 0.62 : 0.44;
-    spotRef.current.intensity = THREE.MathUtils.lerp(
-      spotRef.current.intensity,
-      desiredIntensity,
-      t
-    );
-    spotRef.current.angle = THREE.MathUtils.lerp(
-      spotRef.current.angle,
-      desiredAngle,
-      t
-    );
-  });
-
-  return (
-    <spotLight
-      ref={spotRef}
-      castShadow
-      position={[0, 6.2, 1.2]}
-      angle={0.44}
-      penumbra={0.88}
-      intensity={26}
-      distance={14}
-      decay={1.4}
-      color="#F5F8FF"
-      shadow-mapSize-width={1024}
-      shadow-mapSize-height={1024}
-      shadow-bias={-0.0004}
-    />
-  );
-}
-
-/**
- * Lumières rasantes (rim lights) au-dessus des voitures gauche et droite
- * + léger éclairage latéral du sol béton pour révéler les courbes et la profondeur.
- */
-function SideCarsRimAndFloorLights({ view }: { view: "carousel" | "studio" }) {
-  const { scene } = useThree();
-  const leftRimRef = useRef<THREE.SpotLight>(null);
-  const rightRimRef = useRef<THREE.SpotLight>(null);
-  const leftFloorRef = useRef<THREE.SpotLight>(null);
-  const rightFloorRef = useRef<THREE.SpotLight>(null);
-
-  const targets = useMemo(() => {
-    const leftCar = new THREE.Object3D();
-    leftCar.position.set(-SIDE_CAR_X, 0.65, SIDE_CAR_Z);
-    const rightCar = new THREE.Object3D();
-    rightCar.position.set(SIDE_CAR_X, 0.65, SIDE_CAR_Z);
-    const leftFloor = new THREE.Object3D();
-    leftFloor.position.set(-SIDE_CAR_X - 0.3, 0, 1.4);
-    const rightFloor = new THREE.Object3D();
-    rightFloor.position.set(SIDE_CAR_X + 0.3, 0, 1.4);
-    return { leftCar, rightCar, leftFloor, rightFloor };
-  }, []);
-
-  useEffect(() => {
-    scene.add(targets.leftCar, targets.rightCar, targets.leftFloor, targets.rightFloor);
-    if (leftRimRef.current) leftRimRef.current.target = targets.leftCar;
-    if (rightRimRef.current) rightRimRef.current.target = targets.rightCar;
-    if (leftFloorRef.current) leftFloorRef.current.target = targets.leftFloor;
-    if (rightFloorRef.current) rightFloorRef.current.target = targets.rightFloor;
-    return () => {
-      scene.remove(targets.leftCar, targets.rightCar, targets.leftFloor, targets.rightFloor);
-    };
-  }, [scene, targets]);
-
-  useFrame((_, delta) => {
-    const t = 1 - Math.exp(-5 * delta);
-    const mult = view === "carousel" ? 1 : 0.25;
-    if (leftRimRef.current) {
-      leftRimRef.current.intensity = THREE.MathUtils.lerp(leftRimRef.current.intensity, 12 * mult, t);
-    }
-    if (rightRimRef.current) {
-      rightRimRef.current.intensity = THREE.MathUtils.lerp(rightRimRef.current.intensity, 12 * mult, t);
-    }
-    if (leftFloorRef.current) {
-      leftFloorRef.current.intensity = THREE.MathUtils.lerp(leftFloorRef.current.intensity, 5.5 * mult, t);
-    }
-    if (rightFloorRef.current) {
-      rightFloorRef.current.intensity = THREE.MathUtils.lerp(rightFloorRef.current.intensity, 5.5 * mult, t);
-    }
-  });
-
-  return (
-    <group>
-      {/* Rim lights rasants au-dessus des voitures gauche et droite */}
-      <spotLight
-        ref={leftRimRef}
-        position={[-SIDE_CAR_X - 0.5, 4.1, SIDE_CAR_Z - 1.5]}
-        angle={0.58}
-        penumbra={0.95}
-        intensity={12}
-        distance={11}
-        decay={1.5}
-        color="#DCE8FF"
-      />
-      <spotLight
-        ref={rightRimRef}
-        position={[SIDE_CAR_X + 0.5, 4.1, SIDE_CAR_Z - 1.5]}
-        angle={0.58}
-        penumbra={0.95}
-        intensity={12}
-        distance={11}
-        decay={1.5}
-        color="#DCE8FF"
-      />
-
-      {/* Léger éclairage diffus sur le sol béton latéral pour casser le noir plat */}
-      <spotLight
-        ref={leftFloorRef}
-        position={[-4.5, 3.6, 2.2]}
-        angle={0.9}
-        penumbra={1}
-        intensity={5.5}
-        distance={12}
-        decay={1.6}
-        color="#B8C8E0"
-      />
-      <spotLight
-        ref={rightFloorRef}
-        position={[4.5, 3.6, 2.2]}
-        angle={0.9}
-        penumbra={1}
-        intensity={5.5}
-        distance={12}
-        decay={1.6}
-        color="#B8C8E0"
-      />
-    </group>
-  );
-}
-
-/**
- * Deux petits SpotLights discrets pointés vers le sol devant la voiture centrale
- * pour créer les deux traînées lumineuses visibles sur la référence.
- */
-function CenterHeadlightFloorSpots({ enabled }: { enabled: boolean }) {
-  const { scene } = useThree();
-  const leftSpotRef = useRef<THREE.SpotLight>(null);
-  const rightSpotRef = useRef<THREE.SpotLight>(null);
-  const leftMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const rightMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const powerRef = useRef(enabled ? 1 : 0);
-
-  const leftTarget = useMemo(() => {
-    const o = new THREE.Object3D();
-    o.position.set(-0.62, 0, CENTER_CAR_Z + 3.6);
-    return o;
-  }, []);
-  const rightTarget = useMemo(() => {
-    const o = new THREE.Object3D();
-    o.position.set(0.62, 0, CENTER_CAR_Z + 3.6);
-    return o;
-  }, []);
+function CenterHeadlightFloorHalos() {
   const streakTex = useMemo(() => createBeamStreakTexture(), []);
 
   useEffect(() => {
-    scene.add(leftTarget);
-    scene.add(rightTarget);
-    if (leftSpotRef.current) leftSpotRef.current.target = leftTarget;
-    if (rightSpotRef.current) rightSpotRef.current.target = rightTarget;
     return () => {
-      scene.remove(leftTarget);
-      scene.remove(rightTarget);
       streakTex.dispose();
     };
-  }, [scene, leftTarget, rightTarget, streakTex]);
-
-  useFrame((_, delta) => {
-    const t = 1 - Math.exp(-6.5 * delta);
-    powerRef.current = THREE.MathUtils.lerp(powerRef.current, enabled ? 1 : 0, t);
-    const p = powerRef.current;
-
-    if (leftSpotRef.current) leftSpotRef.current.intensity = 5.5 * p;
-    if (rightSpotRef.current) rightSpotRef.current.intensity = 5.5 * p;
-    if (leftMatRef.current) leftMatRef.current.opacity = 0.24 * p;
-    if (rightMatRef.current) rightMatRef.current.opacity = 0.24 * p;
-  });
+  }, [streakTex]);
 
   return (
     <group>
-      <spotLight
-        ref={leftSpotRef}
-        position={[-0.6, 0.5, CENTER_CAR_Z + 1.85]}
-        angle={0.48}
-        penumbra={0.78}
-        intensity={5.5}
-        distance={6.5}
-        decay={1.7}
-        color="#F0F5FF"
-      />
-      <spotLight
-        ref={rightSpotRef}
-        position={[0.6, 0.5, CENTER_CAR_Z + 1.85]}
-        angle={0.48}
-        penumbra={0.78}
-        intensity={5.5}
-        distance={6.5}
-        decay={1.7}
-        color="#F0F5FF"
-      />
-
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[-0.62, 0.004, CENTER_CAR_Z + 3.05]}
+        position={[-0.62, 0.004, CENTER_CAR_Z + 3.0]}
         renderOrder={2}
       >
-        <planeGeometry args={[0.72, 2.75]} />
+        <planeGeometry args={[0.82, 2.8]} />
         <meshBasicMaterial
-          ref={leftMatRef}
           map={streakTex}
           transparent
-          opacity={0.24}
+          opacity={0.42}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0.62, 0.004, CENTER_CAR_Z + 3.05]}
+        position={[0.62, 0.004, CENTER_CAR_Z + 3.0]}
         renderOrder={2}
       >
-        <planeGeometry args={[0.72, 2.75]} />
+        <planeGeometry args={[0.82, 2.8]} />
         <meshBasicMaterial
-          ref={rightMatRef}
           map={streakTex}
           transparent
-          opacity={0.24}
+          opacity={0.42}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
@@ -626,7 +240,8 @@ interface ShowroomVehicleSlotProps {
 
 /**
  * Un véhicule toujours monté dans la scène :
- * anime sa position (x, z) et l'allumage/extinction de ses phares en douceur dans useFrame.
+ * anime sa position (x, z), sa luminosité (centre vif, côtés plus sombres)
+ * et l'allumage/extinction de ses phares en douceur dans useFrame.
  */
 function ShowroomVehicleSlot({
   vehicle,
@@ -640,6 +255,7 @@ function ShowroomVehicleSlot({
 }: ShowroomVehicleSlotProps) {
   const groupRef = useRef<THREE.Group>(null);
   const drlEntriesRef = useRef<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[]>([]);
+  const bodyMatsRef = useRef<THREE.MeshPhysicalMaterial[]>([]);
   const sentinelRef = useRef<{ mesh: THREE.Mesh; mat: THREE.Material } | null>(null);
   const readyNotifiedRef = useRef(false);
   const prevOffsetRef = useRef(offset);
@@ -651,8 +267,7 @@ function ShowroomVehicleSlot({
   const getTargetPos = (off: number, currentView: "carousel" | "studio"): [number, number] => {
     if (off === 0) return [CENTER_CAR_X, CENTER_CAR_Z];
     if (currentView === "studio") {
-      // Glisse doucement hors champ dans le brouillard noir pendant le configurateur 360°
-      return [Math.sign(off) * 9.5, -5.0];
+      return [Math.sign(off) * 9.5, -4.5];
     }
     if (Math.abs(off) === 1) {
       return [Math.sign(off) * SIDE_CAR_X, SIDE_CAR_Z];
@@ -665,8 +280,6 @@ function ShowroomVehicleSlot({
   useEffect(() => {
     const prev = prevOffsetRef.current;
     prevOffsetRef.current = offset;
-    // Si le slot vient de boucler d'un bout à l'autre (modulo), on le téléporte hors champ
-    // pour qu'il n'effectue jamais un trajet en traversant la voiture centrale.
     if (groupRef.current && Math.abs(offset - prev) > 1) {
       const [tx, tz] = getTargetPos(offset, view);
       const entryX =
@@ -679,12 +292,13 @@ function ShowroomVehicleSlot({
     const group = groupRef.current;
     if (!group) return;
 
-    // 1. Synchronisation des matériaux (re-scan automatique si VehicleModel vient de remplacer les matériaux)
+    // 1. Synchronisation des matériaux (re-scan automatique si VehicleModel remplace les matériaux)
     const sentinel = sentinelRef.current;
     const needsScan = !sentinel || sentinel.mesh.material !== sentinel.mat;
 
     if (needsScan) {
       const foundDrl: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
+      const foundBody: THREE.MeshPhysicalMaterial[] = [];
       let nextSentinel: { mesh: THREE.Mesh; mat: THREE.Material } | null = null;
       let meshCount = 0;
 
@@ -705,12 +319,13 @@ function ShowroomVehicleSlot({
             return;
           }
 
-          // Force un vrai vernis automobile sur la carrosserie
+          // Vernis automobile sur la carrosserie
           if (m instanceof THREE.MeshPhysicalMaterial && isCarPaintMesh(obj)) {
             m.clearcoat = 1.0;
             m.clearcoatRoughness = 0.08;
-            m.envMapIntensity = 1.6;
+            m.envMapIntensity = isCenter ? 1.55 : 0.65;
             m.needsUpdate = true;
+            foundBody.push(m);
           }
 
           if (isHeadlightDrlMesh(obj)) {
@@ -719,9 +334,13 @@ function ShowroomVehicleSlot({
             m.needsUpdate = true;
             foundDrl.push({ mesh: obj, mat: m });
           } else if (m.emissive && m.emissiveIntensity > 0) {
-            // Coupe les éventuels résidus émissifs secondaires sur les autres meshes
             const mName = (m.name || "").toLowerCase();
-            if (mName === "glow" || mName === "material_161" || mName === "material_1522" || mName === "material_1548") {
+            if (
+              mName === "glow" ||
+              mName === "material_161" ||
+              mName === "material_1522" ||
+              mName === "material_1548"
+            ) {
               m.emissiveIntensity = 0;
             }
           }
@@ -730,6 +349,7 @@ function ShowroomVehicleSlot({
 
       if (meshCount > 0) {
         drlEntriesRef.current = foundDrl;
+        bodyMatsRef.current = foundBody;
         if (!nextSentinel && foundDrl.length > 0) {
           nextSentinel = { mesh: foundDrl[0].mesh, mat: foundDrl[0].mat };
         }
@@ -747,14 +367,14 @@ function ShowroomVehicleSlot({
     group.position.x = THREE.MathUtils.lerp(group.position.x, targetX, posLerp);
     group.position.z = THREE.MathUtils.lerp(group.position.z, targetZ, posLerp);
 
-    // Visibilité : masque proprement les slots trop loin hors champ
+    // Visibilité : masque proprement les slots hors champ ou en mode configurateur
     const shouldShow =
       isCenter ||
       (view === "carousel" && (isSide || Math.abs(group.position.x) < SIDE_CAR_X * 1.95)) ||
-      (view === "studio" && Math.abs(group.position.x) < 8.6);
+      (view === "studio" && Math.abs(group.position.x) < 7.2);
     group.visible = shouldShow;
 
-    // 3. Allumage STRICTEMENT réservé à la voiture centrale (offset === 0) ; côtés = 0
+    // 3. Allumage STRICTEMENT réservé à la voiture centrale (côtés éteints + légèrement plus sombres)
     const lightLerp = 1 - Math.exp(-7.5 * delta);
     const targetPower = isCenter ? 1 : 0;
     headlightPowerRef.current = THREE.MathUtils.lerp(
@@ -768,6 +388,15 @@ function ShowroomVehicleSlot({
       mat.emissive.copy(COLOR_DRL_ON);
       mat.emissiveIntensity = 5.0 * p;
       mat.color.copy(COLOR_DRL_OFF).lerp(COLOR_DRL_ON, p);
+    }
+
+    const targetEnvIntensity = isCenter ? 1.55 : 0.6;
+    for (const bodyMat of bodyMatsRef.current) {
+      bodyMat.envMapIntensity = THREE.MathUtils.lerp(
+        bodyMat.envMapIntensity,
+        targetEnvIntensity,
+        lightLerp
+      );
     }
   });
 
@@ -787,8 +416,6 @@ function ShowroomVehicleSlot({
         }
       }}
     >
-      {/* headlightsOn={false} évite les pointLights/halos internes de VehicleModel :
-          on pilote l'émissif DRL et les 2 SpotLights en douceur ici */}
       <VehicleModel
         vehicle={vehicle}
         paintId={activePaint}
@@ -796,18 +423,18 @@ function ShowroomVehicleSlot({
         instantPaint={!isCenter}
       />
 
-      {/* Ombre de contact douce qui suit instantanément la voiture à 60 fps */}
+      {/* Ombre de contact douce sous les pneus qui suit la voiture à 60 fps */}
       <mesh
         name="slot-contact-shadow"
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.003, 0]}
+        position={[0, 0.002, 0]}
         renderOrder={1}
       >
-        <planeGeometry args={[3.2, 5.6]} />
+        <planeGeometry args={[3.1, 5.4]} />
         <meshBasicMaterial
           map={shadowTex}
           transparent
-          opacity={0.92}
+          opacity={0.78}
           depthWrite={false}
         />
       </mesh>
@@ -817,7 +444,7 @@ function ShowroomVehicleSlot({
 
 /**
  * Caméra persistante :
- * - En mode "carousel" : vue de face reculée [0, 1.15, 8.2] -> [0, 0.55, 0]
+ * - En mode "carousel" : vue basse alignée sur /cars/showroom-bg.jpg
  * - En mode "studio" : avance et pivote en 3/4 autour de la voiture centrale + OrbitControls
  */
 function ShowroomCameraRig({ view }: { view: "carousel" | "studio" }) {
@@ -929,6 +556,7 @@ export function StudioScene({
   const shadowTex = useMemo(() => createContactShadowTexture(), []);
 
   useEffect(() => {
+    // Préchargement unique par fichier .glb (décodage Draco local /public/draco/)
     const seen = new Set<string>();
     for (const v of slots) {
       if (!seen.has(v.modelPath)) {
@@ -953,35 +581,47 @@ export function StudioScene({
   };
 
   return (
-    <div className="h-full w-full touch-none bg-[#020203]">
+    <div className="h-full w-full touch-none bg-transparent">
       <Canvas
         shadows
-        dpr={[1, 2]}
+        dpr={[1, 1.5]}
         camera={{ position: SHOWROOM_CAM_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
         gl={{
+          alpha: true,
           antialias: true,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.08,
         }}
-        onCreated={({ camera }) => {
+        onCreated={({ camera, gl }) => {
+          gl.setClearColor(0x000000, 0);
           camera.lookAt(...SHOWROOM_CAM_TARGET);
         }}
       >
-        <color attach="background" args={["#020203"]} />
-        <fog attach="fog" args={["#020203", 9, 18]} />
+        {/* Lumière douce sans pointLight ni spotLight pour zéro tache ronde sur les pare-brises */}
+        <ambientLight intensity={0.34} />
+        <hemisphereLight args={["#DCE5F2", "#14161C", 0.36]} />
 
-        {/* Ambiance très sombre pour laisser les voitures latérales dans la pénombre */}
-        <ambientLight intensity={view === "studio" ? 0.18 : 0.08} />
-        <hemisphereLight
-          args={["#C8D4E8", "#020203", view === "studio" ? 0.22 : 0.1]}
+        {/* DirectionalLight strictement zénithal pour projeter l'ombre au sol sans reflet boule sur les vitres */}
+        <directionalLight
+          castShadow
+          position={[0, 9.0, 0.4]}
+          intensity={0.55}
+          color="#FFFFFF"
+          shadow-mapSize-width={1024}
+          shadow-mapSize-height={1024}
+          shadow-camera-near={1}
+          shadow-camera-far={16}
+          shadow-camera-left={-6.5}
+          shadow-camera-right={6.5}
+          shadow-camera-top={5}
+          shadow-camera-bottom={-5}
+          shadow-bias={-0.0004}
         />
 
-        <CenterCarSpotLight view={view} />
-        <SideCarsRimAndFloorLights view={view} />
         <ShowroomEnvironment />
 
-        {/* Tous les modèles 3D restent montés en permanence (zéro freeze au clic sur < ou >) */}
+        {/* Tous les modèles 3D restent montés (zéro freeze au clic sur < ou >) */}
         {slots.map((vehicle, slotIdx) => {
           const offset = getCircularOffset(slotIdx, virtualIndex, slots.length);
           return (
@@ -999,11 +639,11 @@ export function StudioScene({
           );
         })}
 
-        {/* Traînées lumineuses au sol devant la voiture centrale uniquement */}
-        <CenterHeadlightFloorSpots enabled={true} />
+        {/* Halo doux des phares au sol devant la voiture centrale */}
+        <CenterHeadlightFloorHalos />
 
-        {/* Sol béton ciré satiné réfléchissant */}
-        <ConcreteShowroomFloor />
+        {/* Sol invisible captant uniquement les ombres sous les pneus */}
+        <ShadowCatcherFloor />
 
         <ShowroomCameraRig view={view} />
 
