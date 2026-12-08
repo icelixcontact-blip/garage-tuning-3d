@@ -33,7 +33,7 @@ export function FleetLogo({ className = "" }: { className?: string }) {
         />
       </svg>
       <span className="text-[15px] tracking-[0.18em] text-[#FFFFFF] uppercase leading-none">
-        <strong className="font-semibold">FLEET</strong>
+        <span className="font-normal">FLEET</span>
         <span className="font-light text-[#A1A1A6]">STUDIO</span>
       </span>
     </div>

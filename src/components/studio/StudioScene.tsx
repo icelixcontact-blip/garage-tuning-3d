@@ -734,7 +734,7 @@ export function StudioScene({
     >
       <Canvas
         shadows
-        dpr={[1, 2]}
+        dpr={[1, 1.5]}
         frameloop={staticFront || active || !sceneReady ? "always" : "demand"}
         camera={{ position: FRONT_CAM_POS, fov: FRONT_CAM_FOV }}
         gl={{

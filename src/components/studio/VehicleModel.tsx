@@ -47,6 +47,25 @@ function createHeadlightFloorTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createHeadlightOpticHaloTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
+  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.28, "rgba(245, 250, 255, 0.72)");
+  grad.addColorStop(0.62, "rgba(220, 238, 255, 0.22)");
+  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function LoadedVehicle({
   vehicle,
   paintId,

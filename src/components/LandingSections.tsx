@@ -205,7 +205,7 @@ function computeRigTargets(p: number, isDesktop: boolean) {
 
   const cam1Z = isDesktop ? 6.1 : 7.1;
   const cam2Z = isDesktop ? 5.75 : 6.8;
-  const cam3Y = isDesktop ? 6.35 : 7.4;
+  const cam3Y = isDesktop ? 7.65 : 8.75;
 
   const targetCamX = 0.0;
   const targetCamY = THREE.MathUtils.lerp(
@@ -554,6 +554,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
   const floorGlowRef = useRef<HTMLDivElement | null>(null);
 
   const [mounted, setMounted] = useState(false);
+  const [heroVisible, setHeroVisible] = useState(true);
 
   const envLightformers = useMemo(
     () => (
@@ -795,7 +796,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           {STEP2_BADGES.map((badge) => (
             <div
               key={badge.label}
-              className={`absolute ${badge.posClass} rounded-full border border-[#262626] bg-[#121212]/80 px-4 py-2 text-[12px] font-medium tracking-[0.02em] text-[#F5F5F5] backdrop-blur-md sm:text-[13px]`}
+              className={`absolute ${badge.posClass} rounded-full border border-[#262626] bg-[#121212]/80 px-4 py-2 text-[12px] font-normal tracking-[0.04em] text-[#F5F5F5] backdrop-blur-md sm:text-[13px]`}
             >
               {badge.label}
             </div>
@@ -822,7 +823,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
                   key={card.title}
                   className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-semibold text-[#F5F5F5] sm:text-[15px]">
+                  <h3 className="text-[14px] font-normal tracking-[0.01em] text-[#F5F5F5] sm:text-[15px]">
                     {card.title}
                   </h3>
                   <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
@@ -842,7 +843,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
                   key={card.title}
                   className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-semibold text-[#F5F5F5] sm:text-[15px]">
+                  <h3 className="text-[14px] font-normal tracking-[0.01em] text-[#F5F5F5] sm:text-[15px]">
                     {card.title}
                   </h3>
                   <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
@@ -874,7 +875,7 @@ export function LandingActionSection({
   return (
     <section className="mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32">
       <div className="text-center">
-        <h2 className="text-[26px] font-medium tracking-[-0.02em] text-[#F5F5F5] sm:text-[34px]">
+        <h2 className="text-[26px] font-normal tracking-[-0.01em] text-[#F5F5F5] sm:text-[34px]">
           {t.landing.stepsTitle}
         </h2>
       </div>
