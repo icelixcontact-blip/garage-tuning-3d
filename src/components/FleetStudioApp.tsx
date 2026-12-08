@@ -56,8 +56,8 @@ export function FleetStudioApp() {
   const [revealed, setRevealed] = useState<boolean>(false);
   const [loadProgress, setLoadProgress] = useState<number>(8);
 
-  // État du Configurateur 3D (vue studio d'origine conservée à l'identique)
-  const [studioReady, setStudioReady] = useState<boolean>(false);
+  // État du Configurateur 3D préchauffé en arrière-plan (vue studio d'origine conservée à l'identique)
+  const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
 
   const totalVehicles = FLEET.length;
 
@@ -104,12 +104,10 @@ export function FleetStudioApp() {
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
     setPaintId(activeCar.defaultPaint);
-    setStudioReady(false);
     setView("studio");
   }, [view, activeCar]);
 
   const handleBackToCarousel = useCallback(() => {
-    setStudioReady(false);
     setView("carousel");
   }, []);
 
@@ -140,8 +138,8 @@ export function FleetStudioApp() {
     setShowroomReady(true);
   }, []);
 
-  const handleStudioSceneReady = useCallback(() => {
-    setStudioReady(true);
+  const handleStudioSceneReady = useCallback((vehicleId: string) => {
+    setStudioReadyVehicleId(vehicleId);
   }, []);
 
   // Marge de 200ms après chargement complet pour une révélation fluide sans saccade
@@ -198,6 +196,7 @@ export function FleetStudioApp() {
   const availableSwatches = PAINT_SWATCHES.filter((s) =>
     activeCar.colors.includes(s.id)
   );
+  const studioReady = studioReadyVehicleId === activeCar.id;
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
@@ -267,58 +266,90 @@ export function FleetStudioApp() {
         </div>
       </header>
 
-      {/* ÉCRAN 1 : ACCUEIL SHOWROOM 3D SUR DÉCOR GARAGE + MISE EN SCÈNE D'ENTRÉE */}
+      {/* SCÈNE ACCUEIL PERSISTANTE (jamais démontée, mise en pause GPU à 0% dans le configurateur) */}
+      <div
+        aria-hidden={view !== "carousel"}
+        className={`absolute inset-0 z-10 ${
+          view === "carousel"
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none invisible"
+        }`}
+      >
+        {/* Décor garage 2D affiché immédiatement : assombri et légèrement dézoomé pendant le chargement, puis révélé en 900ms */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={SHOWROOM_BG_IMAGE}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          style={{
+            filter: revealed ? "brightness(1)" : "brightness(0.45)",
+            transform: revealed ? "scale(1)" : "scale(1.04)",
+            transition:
+              "filter 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+          className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center will-change-transform"
+        />
+
+        {/* Léger éclat d'allumage sur le néon du garage au moment de la révélation */}
+        <div
+          aria-hidden="true"
+          style={{
+            background:
+              "radial-gradient(ellipse 46% 10% at 50% 22%, rgba(220, 238, 255, 0.22) 0%, rgba(180, 215, 255, 0.06) 45%, transparent 75%)",
+            opacity: revealed ? 1 : 0,
+            transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+          className="pointer-events-none fixed inset-0 z-[5]"
+        />
+
+        {/* Showroom 3D transparent superposé au garage */}
+        <div
+          style={{
+            opacity: revealed ? 1 : 0,
+            transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+          className={`absolute inset-0 z-10 ${
+            revealed && view === "carousel" ? "pointer-events-auto" : "pointer-events-none"
+          }`}
+        >
+          <ShowroomCarouselScene
+            slots={carouselSlots}
+            virtualIndex={virtualIndex}
+            view="carousel"
+            paintId={paintId}
+            revealed={revealed}
+            paused={view !== "carousel"}
+            onSelectOffset={handleSelectOffset}
+            onProgress={handleLoadProgress}
+            onReady={handleShowroomReady}
+          />
+        </div>
+      </div>
+
+      {/* SCÈNE CONFIGURATEUR 3D D'ORIGINE PRÉCHAUFFÉE EN ARRIÈRE-PLAN (ouverture instantanée au clic sur CONFIGURER) */}
+      {(revealed || view === "studio") && (
+        <div
+          aria-hidden={view !== "studio"}
+          className={`absolute inset-0 z-10 ${
+            view === "studio"
+              ? "opacity-100 pointer-events-auto"
+              : "opacity-0 pointer-events-none invisible"
+          }`}
+        >
+          <StudioScene
+            vehicle={activeCar}
+            paintId={paintId}
+            headlightsOn={true}
+            active={view === "studio"}
+            onReady={handleStudioSceneReady}
+          />
+        </div>
+      )}
+
+      {/* ÉCRAN 1 : OVERLAY ACCUEIL SHOWROOM */}
       {view === "carousel" && (
         <>
-          {/* Décor garage 2D affiché immédiatement : assombri et légèrement dézoomé pendant le chargement, puis révélé en 900ms */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={SHOWROOM_BG_IMAGE}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{
-              filter: revealed ? "brightness(1)" : "brightness(0.45)",
-              transform: revealed ? "scale(1)" : "scale(1.04)",
-              transition:
-                "filter 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-            className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center will-change-transform"
-          />
-
-          {/* Léger éclat d'allumage sur le néon du garage au moment de la révélation */}
-          <div
-            aria-hidden="true"
-            style={{
-              background:
-                "radial-gradient(ellipse 46% 10% at 50% 22%, rgba(220, 238, 255, 0.22) 0%, rgba(180, 215, 255, 0.06) 45%, transparent 75%)",
-              opacity: revealed ? 1 : 0,
-              transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-            className="pointer-events-none fixed inset-0 z-[5]"
-          />
-
-          {/* Showroom 3D transparent superposé au garage */}
-          <div
-            style={{
-              opacity: revealed ? 1 : 0,
-              transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-            className={`absolute inset-0 z-10 ${
-              revealed ? "pointer-events-auto" : "pointer-events-none"
-            }`}
-          >
-            <ShowroomCarouselScene
-              slots={carouselSlots}
-              virtualIndex={virtualIndex}
-              view="carousel"
-              paintId={paintId}
-              revealed={revealed}
-              onSelectOffset={handleSelectOffset}
-              onProgress={handleLoadProgress}
-              onReady={handleShowroomReady}
-            />
-          </div>
 
           {/* Mise en scène d'attente dans le garage pendant le chargement des .glb (disparaît en 300ms) */}
           <div
@@ -425,18 +456,9 @@ export function FleetStudioApp() {
         </>
       )}
 
-      {/* ÉCRAN 2 : CONFIGURATEUR 3D D'ORIGINE (SCÈNE ET INTERFACE CONSERVÉES À L'IDENTIQUE) */}
+      {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE (CONSERVÉE À L'IDENTIQUE) */}
       {view === "studio" && (
         <>
-          <div className="absolute inset-0 z-10 pointer-events-auto">
-            <StudioScene
-              vehicle={activeCar}
-              paintId={paintId}
-              headlightsOn={true}
-              active={true}
-              onReady={handleStudioSceneReady}
-            />
-          </div>
 
           {/* Voile de transition doux pendant le montage initial du modèle 3D */}
           <div

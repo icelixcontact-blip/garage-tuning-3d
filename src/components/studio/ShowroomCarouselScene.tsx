@@ -151,12 +151,26 @@ function isRoofOrGlossDarkMesh(mesh: THREE.Mesh): boolean {
   );
 }
 
+function isHeadlightClearLens(mesh: THREE.Mesh): boolean {
+  const meshName = mesh.name.toLowerCase();
+  const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+  const matName = (mat?.name || "").toLowerCase();
+  return (
+    matName === "glass_light" ||
+    matName === "material_775" ||
+    meshName.includes("headglass") ||
+    meshName.includes("lights_glass_clear") ||
+    meshName.includes("taillight_body_glass_red") ||
+    meshName.includes("trunk_lid_light_glass_red")
+  );
+}
+
 function isWindowOrGlassMesh(mesh: THREE.Mesh): boolean {
   const meshName = mesh.name.toLowerCase();
   const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
   if (!mat) return false;
   const matName = (mat.name || "").toLowerCase();
-  if (meshName.includes("switch")) return false;
+  if (meshName.includes("switch") || isHeadlightClearLens(mesh)) return false;
   return (
     meshName.includes("glass") ||
     meshName.includes("window") ||
@@ -166,8 +180,7 @@ function isWindowOrGlassMesh(mesh: THREE.Mesh): boolean {
     matName.includes("window") ||
     matName.includes("windshield") ||
     matName.includes("vitre") ||
-    matName === "material_699" ||
-    mat.transparent === true
+    matName === "material_699"
   );
 }
 
@@ -195,57 +208,57 @@ function ShadowCatcherFloor() {
  */
 function ShowroomEnvironment() {
   return (
-    <Environment resolution={512} frames={1}>
+    <Environment resolution={256} frames={1}>
       <group>
         <mesh scale={30}>
-          <sphereGeometry args={[1, 24, 16]} />
+          <sphereGeometry args={[1, 20, 14]} />
           <meshBasicMaterial color="#0b0c10" side={THREE.BackSide} />
         </mesh>
 
-        {/* Barre avant pour le capot */}
+        {/* Fine barre avant pour le capot */}
         <Lightformer
           form="rect"
-          intensity={6}
+          intensity={1.8}
           color="#ffffff"
-          scale={[12, 0.35, 1]}
+          scale={[12, 0.12, 1]}
           position={[0, 4.2, 2.5]}
           rotation={[Math.PI / 2.6, 0, 0]}
         />
 
-        {/* Barre large au-dessus / légèrement en avant du pare-brise */}
+        {/* Fine ligne de reflet élégante au-dessus du pare-brise */}
         <Lightformer
           form="rect"
-          intensity={8}
+          intensity={1.8}
           color="#ffffff"
-          scale={[14, 0.5, 1]}
+          scale={[12, 0.12, 1]}
           position={[0, 3.8, 0.8]}
           rotation={[Math.PI / 2, 0, 0]}
         />
 
-        {/* Deuxième barre plus en arrière au-dessus du toit */}
+        {/* Fine ligne douce au-dessus du toit */}
         <Lightformer
           form="rect"
-          intensity={6}
+          intensity={1.5}
           color="#ffffff"
-          scale={[14, 0.8, 1]}
+          scale={[12, 0.12, 1]}
           position={[0, 4.2, -2.2]}
           rotation={[Math.PI / 2, 0, 0]}
         />
 
-        {/* Deux Lightformers doux sur les côtés pour faire ressortir les arêtes des ailes et les rétroviseurs */}
+        {/* Deux Lightformers doux sur les côtés pour sculpter les ailes et rétroviseurs */}
         <Lightformer
           form="rect"
-          intensity={1.5}
+          intensity={1.1}
           color="#e8f0ff"
-          scale={[9, 0.45, 1]}
+          scale={[9, 0.35, 1]}
           position={[-7.0, 2.2, 1.0]}
           rotation={[0, Math.PI / 2, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={1.5}
+          intensity={1.1}
           color="#e8f0ff"
-          scale={[9, 0.45, 1]}
+          scale={[9, 0.35, 1]}
           position={[7.0, 2.2, 1.0]}
           rotation={[0, -Math.PI / 2, 0]}
         />
@@ -420,27 +433,31 @@ function ShowroomVehicleSlot({
             }
           }
 
-          // Vitres / pare-brise : vrai verre brillant reflétant nettement les néons
+          // Vitres / pare-brise : verre teinté gris anthracite réaliste (#2c323b)
           if (!isHeadlightDrlMesh(obj) && isWindowOrGlassMesh(obj)) {
             if (m instanceof THREE.MeshPhysicalMaterial) {
-              m.roughness = 0.04;
-              m.metalness = 0.15;
+              m.color = new THREE.Color("#2c323b");
+              m.transparent = true;
+              m.opacity = 0.82;
+              m.roughness = 0.08;
+              m.metalness = 0.25;
               m.clearcoat = 1.0;
-              m.clearcoatRoughness = 0.02;
-              m.envMapIntensity = 3.5;
+              m.clearcoatRoughness = 0.05;
+              m.envMapIntensity = 1.1;
               m.needsUpdate = true;
             } else {
               const glassMat = new THREE.MeshPhysicalMaterial({
-                color: m.color ? m.color.clone() : new THREE.Color("#06070A"),
-                transparent: m.transparent,
-                opacity: m.opacity,
-                roughness: 0.04,
-                metalness: 0.15,
+                color: new THREE.Color("#2c323b"),
+                transparent: true,
+                opacity: 0.82,
+                roughness: 0.08,
+                metalness: 0.25,
                 clearcoat: 1.0,
-                clearcoatRoughness: 0.02,
-                envMapIntensity: 3.5,
+                clearcoatRoughness: 0.05,
+                envMapIntensity: 1.1,
               });
               glassMat.name = m.name;
+              glassMat.needsUpdate = true;
               obj.material = glassMat;
             }
           }
@@ -738,6 +755,7 @@ export interface ShowroomCarouselSceneProps {
   view: "carousel" | "studio";
   paintId: PaintKey;
   revealed: boolean;
+  paused?: boolean;
   onSelectOffset: (offset: number) => void;
   onProgress?: (progress: number, active: boolean) => void;
   onReady?: () => void;
@@ -749,6 +767,7 @@ export function ShowroomCarouselScene({
   view,
   paintId,
   revealed,
+  paused = false,
   onSelectOffset,
   onProgress,
   onReady,
@@ -789,6 +808,7 @@ export function ShowroomCarouselScene({
       <Canvas
         shadows
         dpr={[1, 2]}
+        frameloop={paused ? "demand" : "always"}
         camera={{ position: SHOWROOM_CAM_INTRO_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
         gl={{
           alpha: true,
