@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
 import {
@@ -13,7 +13,6 @@ import {
   MIN_RENTAL_DAYS,
   PAINT_SWATCHES,
   PaintKey,
-  SHOWROOM_BG_IMAGE,
   UNLIMITED_MILEAGE_VALUE,
   computeDynamicPrice,
   formatDurationLabel,
@@ -22,6 +21,8 @@ import {
   getPaintLabel,
 } from "@/lib/fleet";
 import { COPY, Locale } from "@/lib/i18n";
+
+const SHOWROOM_BG_WEBP = "/cars/showroom-bg.webp";
 
 const ShowroomCarouselScene = dynamic(
   () =>
@@ -51,6 +52,9 @@ export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
 
+  // Diffère le montage WebGL d'un tick pour que le navigateur peigne d'abord le garage WebP + l'interface
+  const [mountShowroomCanvas, setMountShowroomCanvas] = useState<boolean>(false);
+
   // États d'entrée du Showroom 3D (écran d'accueil uniquement)
   const [showroomReady, setShowroomReady] = useState<boolean>(false);
   const [revealed, setRevealed] = useState<boolean>(false);
@@ -58,6 +62,13 @@ export function FleetStudioApp() {
 
   // État du Configurateur 3D préchauffé en arrière-plan (vue studio d'origine conservée à l'identique)
   const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      setMountShowroomCanvas(true);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, []);
 
   const totalVehicles = FLEET.length;
 
@@ -70,12 +81,28 @@ export function FleetStudioApp() {
 
   const slotCount = carouselSlots.length;
   const [virtualIndex, setVirtualIndex] = useState<number>(DEFAULT_CAR_INDEX);
+  const activeIndexRef = useRef<number>(DEFAULT_CAR_INDEX);
 
   const activeIndex =
     totalVehicles > 0
       ? ((virtualIndex % totalVehicles) + totalVehicles) % totalVehicles
       : 0;
   const activeCar = FLEET[activeIndex];
+
+  // Met à jour le véhicule du configurateur préchauffé uniquement après 450ms d'inactivité sur les flèches
+  // (ou immédiatement à l'ouverture du configurateur) pour garder 0 freeze au clic sur < ou >
+  const [studioVehicleIndex, setStudioVehicleIndex] = useState<number>(activeIndex);
+  useEffect(() => {
+    if (view === "studio") {
+      setStudioVehicleIndex(activeIndex);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setStudioVehicleIndex(activeIndex);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, view]);
+  const studioCar = FLEET[studioVehicleIndex] ?? activeCar;
 
   // Configuration Studio 3D
   const [paintId, setPaintId] = useState<PaintKey>(
@@ -90,22 +117,21 @@ export function FleetStudioApp() {
   const stepCarousel = useCallback(
     (delta: number) => {
       if (view !== "carousel" || slotCount <= 1) return;
-      setVirtualIndex((prev) => {
-        const next = ((prev + delta) % slotCount + slotCount) % slotCount;
-        const nextVehicleIdx =
-          ((next % totalVehicles) + totalVehicles) % totalVehicles;
-        setPaintId(FLEET[nextVehicleIdx].defaultPaint);
-        return next;
-      });
+      const next = ((activeIndexRef.current + delta) % slotCount + slotCount) % slotCount;
+      activeIndexRef.current = next;
+      setVirtualIndex(next);
+      const nextVehicleIdx = ((next % totalVehicles) + totalVehicles) % totalVehicles;
+      setPaintId(FLEET[nextVehicleIdx].defaultPaint);
     },
     [slotCount, totalVehicles, view]
   );
 
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
+    setStudioVehicleIndex(activeIndex);
     setPaintId(activeCar.defaultPaint);
     setView("studio");
-  }, [view, activeCar]);
+  }, [view, activeCar, activeIndex]);
 
   const handleBackToCarousel = useCallback(() => {
     setView("carousel");
@@ -278,10 +304,12 @@ export function FleetStudioApp() {
         {/* Décor garage 2D affiché immédiatement : assombri et légèrement dézoomé pendant le chargement, puis révélé en 900ms */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={SHOWROOM_BG_IMAGE}
+          src={SHOWROOM_BG_WEBP}
           alt=""
           aria-hidden="true"
           draggable={false}
+          fetchPriority="high"
+          decoding="sync"
           style={{
             filter: revealed ? "brightness(1)" : "brightness(0.45)",
             transform: revealed ? "scale(1)" : "scale(1.04)",
@@ -313,17 +341,17 @@ export function FleetStudioApp() {
             revealed && view === "carousel" ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
-          <ShowroomCarouselScene
-            slots={carouselSlots}
-            virtualIndex={virtualIndex}
-            view="carousel"
-            paintId={paintId}
-            revealed={revealed}
-            paused={view !== "carousel"}
-            onSelectOffset={handleSelectOffset}
-            onProgress={handleLoadProgress}
-            onReady={handleShowroomReady}
-          />
+          {mountShowroomCanvas && (
+            <ShowroomCarouselScene
+              slots={carouselSlots}
+              activeIndexRef={activeIndexRef}
+              revealed={revealed}
+              paused={view !== "carousel"}
+              onSelectOffset={handleSelectOffset}
+              onProgress={handleLoadProgress}
+              onReady={handleShowroomReady}
+            />
+          )}
         </div>
       </div>
 
@@ -338,7 +366,7 @@ export function FleetStudioApp() {
           }`}
         >
           <StudioScene
-            vehicle={activeCar}
+            vehicle={view === "studio" ? activeCar : studioCar}
             paintId={paintId}
             headlightsOn={true}
             active={view === "studio"}
