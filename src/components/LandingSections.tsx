@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GeistSans } from "geist/font/sans";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
@@ -24,7 +25,7 @@ export function LandingNavbar({
   const t = COPY[locale];
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm">
+    <header className={`${GeistSans.className} fixed inset-x-0 top-0 z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-10">
         <button
           type="button"
@@ -83,6 +84,7 @@ export function LandingNavbar({
 
 interface LandingHeroProps {
   locale: Locale;
+  active?: boolean;
   onScrollToDemo: () => void;
 }
 
@@ -469,6 +471,7 @@ function HeroScrollRig({
 
       {/* Ombre de contact et reflet subtil au sol sous la voiture */}
       <ContactShadows
+        frames={1}
         position={[0, 0.01, 0]}
         opacity={0.72}
         scale={10}
@@ -543,7 +546,7 @@ const STEP3_RIGHT_CARDS = [
   },
 ] as const;
 
-export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
+export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const scrollProgressRef = useRef<number>(0);
 
@@ -644,11 +647,24 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
     };
   }, []);
 
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setHeroVisible(entry.isIntersecting);
+      },
+      { threshold: 0.01 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section
       ref={sectionRef}
       aria-label="Showroom 3D"
-      className="relative h-[300vh] w-full bg-[#0A0A0A] select-none"
+      className={`${GeistSans.className} relative h-[300vh] w-full bg-[#0A0A0A] select-none`}
     >
       <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#0A0A0A]">
         {/* Halo radial studio central */}
@@ -679,7 +695,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           className="pointer-events-none absolute inset-x-0 top-1/2 z-[1] flex -translate-y-1/2 justify-center overflow-hidden px-4"
         >
           <span
-            className="text-[13vw] font-bold uppercase leading-none tracking-[0.12em] whitespace-nowrap"
+            className="text-[13vw] font-normal uppercase leading-none tracking-[-0.01em] whitespace-nowrap"
             style={{
               color: "transparent",
               WebkitTextStroke: "1px rgba(255, 255, 255, 0.065)",
@@ -689,11 +705,13 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           </span>
         </div>
 
-        {/* CANVAS THREE.JS LÉGER (dpr 1..1.5) */}
+        {/* CANVAS THREE.JS LÉGER (dpr 1..1.25, sans ombres ni post-processing, démonté hors écran) */}
         <div className="pointer-events-none absolute inset-0 z-10">
-          {mounted && (
+          {mounted && heroVisible && active && (
             <Canvas
-              dpr={[1, 1.5]}
+              dpr={[1, 1.25]}
+              shadows={false}
+              frameloop={heroVisible && active ? "always" : "never"}
               camera={{ position: [0, 0.72, 6.1], fov: 32 }}
               gl={{
                 antialias: true,
@@ -748,7 +766,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
         >
           <div className="my-auto max-w-md pb-24 sm:pb-16">
-            <h1 className="text-[36px] font-bold uppercase leading-[1.04] tracking-[-0.02em] text-[#F5F5F5] sm:text-[52px] md:text-[60px]">
+            <h1 className="text-[36px] font-normal leading-[1.08] tracking-[-0.01em] text-[#FFFFFF] sm:text-[52px] md:text-[60px]">
               SHOWROOM 3D
             </h1>
             <p className="mt-4 max-w-sm text-[15px] leading-[1.6] text-[#A3A3A3] sm:text-[17px]">
@@ -784,7 +802,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           className="absolute inset-0 z-20 mx-auto flex max-w-6xl items-center px-6 pt-16 sm:px-10"
         >
           <div className="max-w-sm">
-            <h2 className="text-[30px] font-bold uppercase leading-[1.06] tracking-[-0.02em] text-[#F5F5F5] sm:text-[42px]">
+            <h2 className="text-[30px] font-normal leading-[1.08] tracking-[-0.01em] text-[#FFFFFF] sm:text-[42px]">
               PENSÉ POUR CONVERTIR
             </h2>
             <p className="mt-4 text-[15px] leading-[1.6] text-[#A3A3A3] sm:text-[16px]">
@@ -810,7 +828,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
           className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-10 pt-24 sm:px-10 sm:pb-14 sm:pt-28"
         >
           <div className="text-center">
-            <h2 className="text-[28px] font-bold uppercase tracking-[-0.02em] text-[#F5F5F5] sm:text-[40px]">
+            <h2 className="text-[28px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[40px]">
               TOUT POUR VOTRE AGENCE
             </h2>
           </div>
@@ -823,7 +841,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
                   key={card.title}
                   className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-normal tracking-[0.01em] text-[#F5F5F5] sm:text-[15px]">
+                  <h3 className="text-[14px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px]">
                     {card.title}
                   </h3>
                   <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
@@ -843,7 +861,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
                   key={card.title}
                   className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-normal tracking-[0.01em] text-[#F5F5F5] sm:text-[15px]">
+                  <h3 className="text-[14px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px]">
                     {card.title}
                   </h3>
                   <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
@@ -873,9 +891,9 @@ export function LandingActionSection({
   const t = COPY[locale];
 
   return (
-    <section className="mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32">
+    <section className={`${GeistSans.className} mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32`}>
       <div className="text-center">
-        <h2 className="text-[26px] font-normal tracking-[-0.01em] text-[#F5F5F5] sm:text-[34px]">
+        <h2 className="text-[26px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[34px]">
           {t.landing.stepsTitle}
         </h2>
       </div>
@@ -914,7 +932,7 @@ export function LandingFooter({ locale, onOpenLegal }: LandingFooterProps) {
   const t = COPY[locale];
 
   return (
-    <footer className="border-t border-[#262626]">
+    <footer className={`${GeistSans.className} border-t border-[#262626]`}>
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 text-[13px] text-[#A3A3A3] sm:px-10">
         <span>{t.landing.footerCopyright}</span>
         <div className="flex items-center gap-6">

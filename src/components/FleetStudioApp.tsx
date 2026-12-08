@@ -290,7 +290,11 @@ export function FleetStudioApp() {
 
       <main>
         {/* SECTION 1 : HERO */}
-        <LandingHero locale={locale} onScrollToDemo={scrollToDemo} />
+        <LandingHero
+          locale={locale}
+          active={view === "carousel"}
+          onScrollToDemo={scrollToDemo}
+        />
 
         {/* SECTION 2 : DÉMO INTERACTIVE (CARROUSEL HD + OUVERTURE CONFIGURATEUR 3D) */}
         <section
@@ -522,21 +526,14 @@ export function FleetStudioApp() {
       {/* FOOTER ULTRA-SOBRE SUR UNE LIGNE */}
       <LandingFooter locale={locale} onOpenLegal={setLegalModal} />
 
-      {/* CANVAS CONFIGURATEUR 3D PRÉCHAUFFÉ EN ARRIÈRE-PLAN (ouverture instantanée au clic sur CONFIGURER) */}
-      {(prewarmStudio || view === "studio") && (
-        <div
-          aria-hidden={view !== "studio"}
-          className={`fixed inset-0 z-50 bg-[#050507] ${
-            view === "studio"
-              ? "pointer-events-auto visible opacity-100"
-              : "pointer-events-none invisible opacity-0"
-          }`}
-        >
+      {/* CANVAS CONFIGURATEUR 3D MONTÉ UNIQUEMENT À L'OUVERTURE (jamais 2 Canvas actifs simultanément) */}
+      {view === "studio" && (
+        <div className="pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100">
           <StudioScene
-            vehicle={view === "studio" ? activeCar : studioCar}
+            vehicle={activeCar}
             paintId={paintId}
             headlightsOn={true}
-            active={view === "studio"}
+            active={true}
             onReady={handleSceneReady}
           />
         </div>

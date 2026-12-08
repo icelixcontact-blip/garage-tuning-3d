@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { FleetVehicle, PAINT_SWATCHES, PaintKey, PaintSwatch } from "@/lib/fleet";
@@ -73,6 +73,7 @@ function LoadedVehicle({
   instantPaint = false,
 }: VehicleModelProps) {
   const { scene } = useGLTF(vehicle.modelPath, "/draco/");
+  const { invalidate } = useThree();
 
   const bodyMatsRef = useRef<THREE.MeshPhysicalMaterial[]>([]);
   const drlMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
@@ -165,13 +166,22 @@ function LoadedVehicle({
       const matName = (origMat.name || "").toLowerCase();
 
       // 1. Carrosserie vernie bi-couche (base métallisée + vernis clearcoat réaliste)
+      const isPorsche911Body =
+        (matName === "palettematerial005" &&
+          !meshName.includes("wheel") &&
+          !meshName.includes("rim")) ||
+        meshName.includes("exterior_a_regiona") ||
+        meshName.includes("2021regiona1");
+
       if (
         matName === "carpaint" ||
         matName === "material_692" ||
         meshName.includes("_carpaint_") ||
-        meshName.includes("#692_")
+        meshName.includes("#692_") ||
+        isPorsche911Body
       ) {
         const phys = new THREE.MeshPhysicalMaterial({
+          name: origMat.name || "PaletteMaterial005",
           color: new THREE.Color(initialSwatch.hex),
           metalness: initialCoat.metalness,
           roughness: initialCoat.roughness,
@@ -181,8 +191,28 @@ function LoadedVehicle({
           reflectivity: 0.9,
           envMapIntensity: 1.15,
         });
+        phys.map = null;
+        phys.metalnessMap = null;
+        phys.roughnessMap = null;
+        phys.needsUpdate = true;
         obj.material = phys;
         bodyMats.push(phys);
+        return;
+      }
+
+      // 1b. Étriers de frein Porsche 911 (PaletteMaterial010 / caliper_color_0) en noir
+      if (
+        matName === "palettematerial010" ||
+        meshName.includes("caliper_color")
+      ) {
+        const caliperMat = new THREE.MeshStandardMaterial({
+          name: origMat.name || "PaletteMaterial010",
+          color: new THREE.Color("#111111"),
+          roughness: 0.35,
+          metalness: 0.3,
+        });
+        caliperMat.needsUpdate = true;
+        obj.material = caliperMat;
         return;
       }
 
@@ -191,6 +221,7 @@ function LoadedVehicle({
         matName === "windows" ||
         matName === "d_glass" ||
         matName === "material_699" ||
+        matName === "palettematerial013" ||
         meshName.includes("_windows_") ||
         meshName.includes("_d_glass_") ||
         meshName.includes("windshield") ||
@@ -215,8 +246,11 @@ function LoadedVehicle({
       if (
         matName === "glass_light" ||
         matName === "material_775" ||
+        matName === "palettematerial012" ||
         meshName.includes("headglass") ||
-        meshName.includes("lights_glass_clear")
+        meshName.includes("lights_glass_clear") ||
+        meshName.includes("lightfront_a_glassouter") ||
+        meshName.includes("light_glass")
       ) {
         obj.material = new THREE.MeshPhysicalMaterial({
           color: new THREE.Color("#FFFFFF"),
@@ -257,7 +291,7 @@ function LoadedVehicle({
 
       const mat = origMat.clone();
 
-      // 4. Signatures lumineuses Phares avant (Golf 8 R + M4)
+      // 4. Signatures lumineuses Phares avant (Golf 8 R + M4 + Porsche 911)
       const isGolfFrontLight =
         meshName.includes("ext_lights_glow") ||
         meshName.includes("ext_lights_steeringwheel_grip") ||
@@ -269,11 +303,20 @@ function LoadedVehicle({
         (matName === "material_701" ||
           matName === "material_716" ||
           matName === "material_708");
+      const isPorsche911FrontLight =
+        matName === "light_t" ||
+        matName === "palettematerial017" ||
+        matName === "palettematerial035" ||
+        (meshName.includes("lightfront") &&
+          !meshName.includes("glassouter") &&
+          !meshName.includes("badge"));
 
-      if (isGolfFrontLight || isM4FrontLight) {
+      if (isGolfFrontLight || isM4FrontLight || isPorsche911FrontLight) {
+        mat.map = null;
         mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
         mat.emissive = new THREE.Color("#FFFFFF");
         mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
+        mat.needsUpdate = true;
         drlMats.push(mat);
         obj.material = mat;
         return;
@@ -306,11 +349,26 @@ function LoadedVehicle({
   }, [cloned]);
 
   useEffect(() => {
+    const targetCoat = getBaseCoatParams(swatch);
+    for (const mat of bodyMatsRef.current) {
+      if (instantPaint) {
+        mat.color.set(swatch.hex);
+        mat.metalness = targetCoat.metalness;
+        mat.roughness = targetCoat.roughness;
+      }
+      mat.needsUpdate = true;
+    }
+    invalidate();
+  }, [swatch, instantPaint, invalidate]);
+
+  useEffect(() => {
     for (const mat of drlMatsRef.current) {
       mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
       mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
+      mat.needsUpdate = true;
     }
-  }, [headlightsOn]);
+    invalidate();
+  }, [headlightsOn, invalidate]);
 
   useFrame((_, delta) => {
     targetColor.set(swatch.hex);

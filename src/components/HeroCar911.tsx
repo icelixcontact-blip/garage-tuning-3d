@@ -89,6 +89,7 @@ function isPorscheBodyMesh(mesh: THREE.Mesh): boolean {
   }
 
   return (
+    matNames.includes("palettematerial005") ||
     meshName.includes("exterior_a_regiona") ||
     meshName.includes("2021regiona1") ||
     meshName.includes("_carpaint_") ||
@@ -103,6 +104,7 @@ function isBrakeCaliperMesh(mesh: THREE.Mesh): boolean {
   const combined = `${meshName} ${matNames}`;
 
   return (
+    matNames.includes("palettematerial010") ||
     combined.includes("caliper_color") ||
     combined.includes("caliper") ||
     combined.includes("calliper")
@@ -111,7 +113,10 @@ function isBrakeCaliperMesh(mesh: THREE.Mesh): boolean {
 
 function isFrontHeadlightGlassMesh(mesh: THREE.Mesh): boolean {
   const meshName = (mesh.name || "").toLowerCase();
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const matNames = mats.map((m) => (m?.name || "").toLowerCase()).join(" ");
   return (
+    matNames.includes("palettematerial012") ||
     meshName.includes("lightfront_a_glassouter") ||
     meshName.includes("light_glass")
   );
@@ -143,8 +148,10 @@ function isFrontHeadlightMesh(mesh: THREE.Mesh): boolean {
   }
 
   return (
-    meshName.includes("lightfront") ||
     matNames.includes("light_t") ||
+    matNames.includes("palettematerial017") ||
+    matNames.includes("palettematerial035") ||
+    meshName.includes("lightfront") ||
     combined.includes("headlight") ||
     combined.includes("head_light") ||
     combined.includes("front_light") ||
@@ -212,6 +219,7 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
       const hiddenMeshes: string[] = [];
 
       const bodyPaintMat = new THREE.MeshPhysicalMaterial({
+        name: "PaletteMaterial005",
         color: new THREE.Color("#0B0B0D"),
         metalness: 0.85,
         roughness: 0.15,
@@ -219,14 +227,18 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
         clearcoatRoughness: 0.08,
         envMapIntensity: 1.35,
       });
+      bodyPaintMat.needsUpdate = true;
 
       const caliperBlackMat = new THREE.MeshStandardMaterial({
+        name: "PaletteMaterial010",
         color: new THREE.Color("#111111"),
         roughness: 0.35,
         metalness: 0.3,
       });
+      caliperBlackMat.needsUpdate = true;
 
       const headlightGlassMat = new THREE.MeshPhysicalMaterial({
+        name: "PaletteMaterial012",
         color: new THREE.Color("#FFFFFF"),
         emissive: new THREE.Color("#FFFFFF"),
         emissiveIntensity: 1.1,
@@ -236,8 +248,10 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
         transparent: true,
         opacity: 0.24,
       });
+      headlightGlassMat.needsUpdate = true;
 
       const headlightEmissiveMat = new THREE.MeshStandardMaterial({
+        name: "Light_T",
         color: new THREE.Color("#FFFFFF"),
         emissive: new THREE.Color("#FFFFFF"),
         emissiveIntensity: 3,
@@ -245,6 +259,7 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
         roughness: 0.12,
         metalness: 0.1,
       });
+      headlightEmissiveMat.needsUpdate = true;
 
       clone.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
