@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
 import {
@@ -13,7 +13,6 @@ import {
   MIN_RENTAL_DAYS,
   PAINT_SWATCHES,
   PaintKey,
-  SHOWROOM_BG_IMAGE,
   UNLIMITED_MILEAGE_VALUE,
   computeDynamicPrice,
   formatDurationLabel,
@@ -27,9 +26,6 @@ const StudioScene = dynamic(
   () => import("./studio/StudioScene").then((m) => m.StudioScene),
   { ssr: false }
 );
-
-const CAROUSEL_TRANSITION =
-  "transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms cubic-bezier(0.22, 1, 0.36, 1), filter 250ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 function getSliderTrackStyle(
   value: number,
@@ -45,11 +41,11 @@ function getSliderTrackStyle(
 export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
-  const [studioReady, setStudioReady] = useState<boolean>(false);
+  const [sceneReady, setSceneReady] = useState<boolean>(false);
 
   const totalVehicles = FLEET.length;
 
-  // Duplication virtuelle pour < 4 véhicules afin de garantir une boucle fluide 3 voitures (modulo) sans saut visuel
+  // Duplication virtuelle pour < 4 véhicules afin de garantir 3 voitures alignées + boucle fluide modulo sans saut
   const carouselSlots = useMemo(() => {
     if (totalVehicles <= 1) return FLEET;
     if (totalVehicles < 4) return [...FLEET, ...FLEET];
@@ -58,11 +54,6 @@ export function FleetStudioApp() {
 
   const slotCount = carouselSlots.length;
   const [virtualIndex, setVirtualIndex] = useState<number>(DEFAULT_CAR_INDEX);
-  const prevVirtualIndexRef = useRef<number>(DEFAULT_CAR_INDEX);
-
-  useEffect(() => {
-    prevVirtualIndexRef.current = virtualIndex;
-  }, [virtualIndex]);
 
   const activeIndex =
     totalVehicles > 0
@@ -79,14 +70,6 @@ export function FleetStudioApp() {
   const [sendingWa, setSendingWa] = useState(false);
 
   const t = COPY[locale];
-
-  // Préchargement léger des images 2D du showroom uniquement (zéro 3D à l'ouverture)
-  useEffect(() => {
-    for (const car of FLEET) {
-      const img = new window.Image();
-      img.src = car.previewImage;
-    }
-  }, []);
 
   const stepCarousel = useCallback(
     (delta: number) => {
@@ -105,20 +88,30 @@ export function FleetStudioApp() {
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
     setPaintId(activeCar.defaultPaint);
-    setStudioReady(false);
     setView("studio");
   }, [view, activeCar]);
 
   const handleBackToCarousel = useCallback(() => {
-    setStudioReady(false);
     setView("carousel");
   }, []);
 
+  const handleSelectOffset = useCallback(
+    (offset: number) => {
+      if (view !== "carousel") return;
+      if (offset === 0) {
+        handleEnterStudio();
+      } else {
+        stepCarousel(offset);
+      }
+    },
+    [view, handleEnterStudio, stepCarousel]
+  );
+
   const handleSceneReady = useCallback(() => {
-    setStudioReady(true);
+    setSceneReady(true);
   }, []);
 
-  // Navigation clavier sur le carrousel
+  // Navigation clavier sur le showroom 3D
   useEffect(() => {
     if (view !== "carousel") return;
     const onKey = (e: KeyboardEvent) => {
@@ -164,29 +157,44 @@ export function FleetStudioApp() {
     activeCar.colors.includes(s.id)
   );
 
-  const getCircularOffset = (idx: number, baseIdx: number) => {
-    if (slotCount <= 1) return 0;
-    const raw = (idx - baseIdx + slotCount) % slotCount;
-    return raw > Math.floor(slotCount / 2) ? raw - slotCount : raw;
-  };
-
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
-      {/* Néon LED horizontal blanc au plafond (uniquement dans le Studio 3D ; le décor 2D a déjà sa rampe LED) */}
-      {view === "studio" && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
-        >
-          <div
-            style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
-            }}
-            className="h-[2px] w-[min(680px,56vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
-          />
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#020203] text-[#FFFFFF] select-none">
+      {/* SHOWROOM & STUDIO 3D PERSISTANTS : le <Canvas> n'est jamais démonté */}
+      <div className="absolute inset-0 z-10 pointer-events-auto">
+        <StudioScene
+          slots={carouselSlots}
+          virtualIndex={virtualIndex}
+          view={view}
+          paintId={paintId}
+          onSelectOffset={handleSelectOffset}
+          onReady={handleSceneReady}
+        />
+      </div>
+
+      {/* Voile d'entrée doux uniquement au premier montage WebGL */}
+      <div
+        aria-hidden={sceneReady}
+        className={`pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-[#020203] transition-opacity duration-500 ease-out ${
+          sceneReady ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#8A8A8E]">
+            {activeCar.brand}
+          </p>
+          <p className="text-[20px] font-light tracking-[0.04em] text-[#FFFFFF]">
+            {activeCar.name}
+          </p>
         </div>
-      )}
+      </div>
+
+      {/* Barre néon fine blanche tout en haut (2px nette, sans halo flou autour) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
+      >
+        <div className="h-[2px] w-[min(680px,56vw)] bg-[#FFFFFF]" />
+      </div>
 
       {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
       <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
@@ -238,30 +246,20 @@ export function FleetStudioApp() {
         </div>
       </header>
 
-      {/* ÉCRAN 1 : SHOWROOM 2D PUR (0 MS DE LAG, AUCUN <Canvas> 3D MONTÉ) */}
+      {/* OVERLAY SHOWROOM 3D (vue carrousel) */}
       {view === "carousel" && (
         <section
           aria-label={t.chooseVehicle}
-          className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-20 sm:pt-22"
+          className="pointer-events-none relative z-20 flex h-full w-full flex-col justify-between pb-9 pt-20 sm:pt-22"
         >
-          {/* Décor showroom fixe plein écran */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={SHOWROOM_BG_IMAGE}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center"
-          />
-
-          {/* Léger dégradé sombre en bas pour garder le texte blanc parfaitement lisible */}
+          {/* Dégradé noir subtil tout en bas pour garder le nom et le bouton CONFIGURER lisibles */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[32vh] bg-gradient-to-t from-[#050507]/95 via-[#050507]/55 to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[30vh] bg-gradient-to-t from-[#020203]/95 via-[#020203]/55 to-transparent"
           />
 
-          {/* Titre centré en haut */}
-          <div className="relative z-30 mt-2 text-center">
+          {/* Titre centré en haut sous le néon */}
+          <div className="relative z-20 mt-2 text-center">
             <h1 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
               {t.chooseVehicle}
             </h1>
@@ -291,96 +289,8 @@ export function FleetStudioApp() {
             </button>
           )}
 
-          {/* Carrousel 3 voitures alignées de face (centre lumineux + gauche/droite assombries en CSS) */}
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
-            <div className="relative flex h-full w-full items-center justify-center translate-y-[6vh]">
-              {carouselSlots.map((car, slotIdx) => {
-                const offset = getCircularOffset(slotIdx, virtualIndex);
-                const prevOffset = getCircularOffset(
-                  slotIdx,
-                  prevVirtualIndexRef.current
-                );
-                const wrapped = Math.abs(offset - prevOffset) > 1;
-                const isCenter = offset === 0;
-                const isSide = Math.abs(offset) === 1;
-                const isVisible = isCenter || isSide;
-
-                const translateX =
-                  offset === 0
-                    ? "0px"
-                    : `calc(${Math.sign(offset) * Math.min(Math.abs(offset), 2)} * min(38vw, 520px))`;
-                const translateY = isCenter ? "0px" : "-18px";
-                const scale = isCenter ? 1 : isSide ? 0.76 : 0.62;
-                const opacity = isCenter ? 1 : isSide ? 0.78 : 0;
-                const filter = isCenter
-                  ? "brightness(1)"
-                  : "brightness(0.35)";
-
-                return (
-                  <div
-                    key={`${car.id}-${slotIdx}`}
-                    onClick={() => {
-                      if (!isVisible) return;
-                      if (isCenter) {
-                        handleEnterStudio();
-                      } else {
-                        stepCarousel(offset);
-                      }
-                    }}
-                    style={{
-                      transform: `translate3d(${translateX}, ${translateY}, 0) scale(${scale})`,
-                      opacity,
-                      filter,
-                      zIndex: isCenter ? 20 : isSide ? 10 : 0,
-                      transition: wrapped ? "none" : CAROUSEL_TRANSITION,
-                    }}
-                    className={`absolute flex w-[min(68vw,740px)] items-center justify-center will-change-transform ${
-                      isVisible
-                        ? "pointer-events-auto cursor-pointer"
-                        : "pointer-events-none"
-                    }`}
-                  >
-                    <div className="relative aspect-[16/10] w-full">
-                      {/* Ombre de contact douce sous les roues */}
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          background:
-                            "radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.45) 48%, transparent 74%)",
-                        }}
-                        className="pointer-events-none absolute -bottom-[2%] left-[12%] right-[12%] h-[12%] blur-[6px]"
-                      />
-
-                      {/* Léger reflet blanc doux sous les roues / phares au sol pour la voiture centrale */}
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          opacity: isCenter ? 1 : 0,
-                          transition:
-                            "opacity 250ms cubic-bezier(0.22, 1, 0.36, 1)",
-                          background:
-                            "radial-gradient(ellipse at center, rgba(240,246,255,0.28) 0%, rgba(215,230,255,0.12) 45%, transparent 72%)",
-                        }}
-                        className="pointer-events-none absolute -bottom-[7%] left-[8%] right-[8%] h-[16%] blur-[14px]"
-                      />
-
-                      {/* Image de face détourée */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={car.previewImage}
-                        alt={`${car.brand} ${car.name}`}
-                        draggable={false}
-                        className="relative z-10 h-full w-full object-contain"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Infos véhicule + bouton blanc sobre CONFIGURER en bas au centre */}
-          <div className="relative z-30 flex flex-col items-center gap-3.5">
+          <div className="relative z-20 flex flex-col items-center gap-3.5">
             <div className="text-center">
               <p className="text-[11px] font-normal uppercase tracking-[0.26em] text-[#A1A1AA]">
                 {activeCar.brand}
@@ -398,7 +308,7 @@ export function FleetStudioApp() {
             <button
               type="button"
               onClick={handleEnterStudio}
-              className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              className="pointer-events-auto h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#020203] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               {t.configure}
             </button>
@@ -406,36 +316,9 @@ export function FleetStudioApp() {
         </section>
       )}
 
-      {/* ÉCRAN 2 : STUDIO 3D MONTÉ UNIQUEMENT AU CLIC SUR "CONFIGURER" (PHARES ALLUMÉS DÈS L'AFFICHAGE) */}
+      {/* OVERLAY CONFIGURATEUR 3D (vue studio, même Canvas actif) */}
       {view === "studio" && (
         <>
-          <div className="absolute inset-0 z-10 pointer-events-auto">
-            <StudioScene
-              vehicle={activeCar}
-              paintId={paintId}
-              headlightsOn={true}
-              active={true}
-              onReady={handleSceneReady}
-            />
-          </div>
-
-          {/* Voile de transition doux pendant le montage initial du modèle 3D */}
-          <div
-            aria-hidden={studioReady}
-            className={`pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#050507] transition-opacity duration-300 ease-out ${
-              studioReady ? "opacity-0" : "opacity-100"
-            }`}
-          >
-            <div className="flex flex-col items-center gap-3 text-center">
-              <p className="text-[11px] uppercase tracking-[0.28em] text-[#8A8A8E]">
-                {activeCar.brand}
-              </p>
-              <p className="text-[20px] font-light tracking-[0.04em] text-[#FFFFFF]">
-                {activeCar.name}
-              </p>
-            </div>
-          </div>
-
           {/* En bas au centre : pastilles rondes de peinture OEM */}
           <div className="pointer-events-none fixed inset-x-0 bottom-7 z-20 flex flex-col items-center gap-3 px-4">
             <div
@@ -458,7 +341,7 @@ export function FleetStudioApp() {
                     style={{ backgroundColor: swatch.hex }}
                     className={`h-6 w-6 rounded-full transition-transform duration-150 active:scale-[0.94] focus-visible:outline-none ${
                       selected
-                        ? "scale-110 ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#050507]"
+                        ? "scale-110 ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#020203]"
                         : "opacity-80 ring-1 ring-white/20 hover:opacity-100"
                     }`}
                   />
@@ -470,7 +353,7 @@ export function FleetStudioApp() {
             </span>
           </div>
 
-          {/* À droite : contrôles flottant directement sur le fond (sans boîte ni bordure) */}
+          {/* À droite : contrôles flottant directement sur le fond */}
           <aside className="pointer-events-auto fixed right-6 top-20 z-20 flex w-[220px] flex-col gap-6 sm:right-10 sm:top-1/2 sm:w-[248px] sm:-translate-y-1/2">
             <div>
               <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
@@ -597,7 +480,7 @@ export function FleetStudioApp() {
                 type="button"
                 disabled={sendingWa}
                 onClick={handleWhatsAppRequest}
-                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#020203] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
               >
                 {sendingWa ? t.sending : t.requestWhatsapp}
               </button>
