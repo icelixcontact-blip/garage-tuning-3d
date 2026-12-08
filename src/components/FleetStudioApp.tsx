@@ -5,6 +5,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
 import {
+  LandingActionSection,
+  LandingFooter,
+  LandingHero,
+  LandingNavbar,
+} from "./LandingSections";
+import { LegalModal } from "./LegalModal";
+import {
   DEFAULT_CAR_INDEX,
   FLEET,
   MAX_RENTAL_DAYS,
@@ -47,6 +54,8 @@ export function FleetStudioApp() {
   const [view, setView] = useState<"carousel" | "studio">("carousel");
   const [prewarmStudio, setPrewarmStudio] = useState<boolean>(false);
   const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
+  const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
+  const [sendingOnboardingWa, setSendingOnboardingWa] = useState(false);
 
   const totalVehicles = FLEET.length;
 
@@ -80,6 +89,17 @@ export function FleetStudioApp() {
   const [sendingWa, setSendingWa] = useState(false);
 
   const t = COPY[locale];
+
+  // Verrouille le scroll de la landing page uniquement lorsque le Configurateur 3D ou la modale légale est ouvert
+  useEffect(() => {
+    if (view === "studio" || legalModal !== null) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [view, legalModal]);
 
   // Préchargement léger des images HD WebP du showroom (face + biais) dès l'ouverture
   useEffect(() => {
@@ -153,17 +173,47 @@ export function FleetStudioApp() {
     setStudioReadyVehicleId(vehicleId);
   }, []);
 
-  // Navigation clavier sur le carrousel
+  const scrollToDemo = useCallback(() => {
+    const demoEl = document.getElementById("demo");
+    if (demoEl) {
+      demoEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  // Navigation clavier sur le carrousel (et Échap pour fermer le configurateur 3D)
   useEffect(() => {
-    if (view !== "carousel") return;
     const onKey = (e: KeyboardEvent) => {
+      if (legalModal !== null) return;
+
+      if (view === "studio") {
+        if (e.key === "Escape") {
+          handleBackToCarousel();
+        }
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const tagName = target?.tagName;
+      if (
+        tagName === "INPUT" ||
+        tagName === "TEXTAREA" ||
+        tagName === "SELECT" ||
+        tagName === "BUTTON" ||
+        tagName === "A"
+      ) {
+        return;
+      }
+
       if (e.key === "ArrowLeft") stepCarousel(-1);
       if (e.key === "ArrowRight") stepCarousel(1);
-      if (e.key === "Enter") handleEnterStudio();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, stepCarousel, handleEnterStudio]);
+  }, [view, legalModal, stepCarousel, handleBackToCarousel]);
 
   async function handleWhatsAppRequest() {
     if (sendingWa || !activeCar) return;
@@ -189,6 +239,27 @@ export function FleetStudioApp() {
     }
   }
 
+  async function handleCreateShowroomRequest() {
+    if (sendingOnboardingWa) return;
+    setSendingOnboardingWa(true);
+    try {
+      const res = await fetch("/api/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "onboarding",
+          locale,
+        }),
+      });
+      const data = await res.json();
+      if (data?.url) {
+        window.open(data.url, "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setSendingOnboardingWa(false);
+    }
+  }
+
   if (!activeCar) return null;
 
   const totalPrice = computeDynamicPrice(activeCar, days, mileageValue);
@@ -205,301 +276,260 @@ export function FleetStudioApp() {
     const raw = (idx - baseIdx + slotCount) % slotCount;
     return raw > Math.floor(slotCount / 2) ? raw - slotCount : raw;
   };
-
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#050507] text-[#FFFFFF] select-none">
-      {/* Néon LED horizontal blanc au plafond (uniquement dans le Configurateur 3D) */}
-      {view === "studio" && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
-        >
-          <div
-            style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
-            }}
-            className="h-[2px] w-[min(680px,56vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
-          />
-        </div>
+    <div id="top" className="min-h-dvh bg-[#0A0A0A] text-[#F5F5F5]">
+      {/* NAVBAR MINIMALISTE LANDING PAGE (masquée lorsque le Configurateur 3D plein écran est actif) */}
+      {view === "carousel" && (
+        <LandingNavbar
+          locale={locale}
+          onChangeLocale={setLocale}
+          onScrollToTop={scrollToTop}
+          onScrollToDemo={scrollToDemo}
+        />
       )}
 
-      {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
-        <div className="flex items-center gap-6">
-          {view === "studio" ? (
-            <button
-              type="button"
-              onClick={handleBackToCarousel}
-              className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50"
-            >
-              <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              <span>{t.backToFleet}</span>
-            </button>
-          ) : null}
-          <FleetLogo />
-        </div>
+      <main>
+        {/* SECTION 1 : HERO */}
+        <LandingHero locale={locale} onScrollToDemo={scrollToDemo} />
 
-        {/* Switch international FR / EN discret */}
-        <div
-          role="group"
-          aria-label="Language"
-          className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
-        >
-          <button
-            type="button"
-            onClick={() => setLocale("fr")}
-            className={`px-1.5 py-1 transition-colors duration-150 ${
-              locale === "fr"
-                ? "font-medium text-[#FFFFFF]"
-                : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-            }`}
-          >
-            FR
-          </button>
-          <span className="text-[#8A8A8E]/40" aria-hidden="true">
-            /
-          </span>
-          <button
-            type="button"
-            onClick={() => setLocale("en")}
-            className={`px-1.5 py-1 transition-colors duration-150 ${
-              locale === "en"
-                ? "font-medium text-[#FFFFFF]"
-                : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-            }`}
-          >
-            EN
-          </button>
-        </div>
-      </header>
-
-      {/* ÉCRAN 1 : CARROUSEL 2D HD STUDIO (0 MS D'ATTENTE, AUCUN <Canvas> 3D MONTÉ) */}
-      {view === "carousel" && (
+        {/* SECTION 2 : DÉMO INTERACTIVE (CARROUSEL HD + OUVERTURE CONFIGURATEUR 3D) */}
         <section
+          id="demo"
           aria-label={t.chooseVehicle}
-          className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-20 sm:pt-22"
+          className="relative h-[86svh] min-h-[600px] max-h-[920px] w-full scroll-mt-16 overflow-hidden border-y border-[#262626] bg-[#050507] text-[#FFFFFF] select-none"
         >
-          {/* Décor garage fixe plein écran affiché immédiatement */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={SHOWROOM_BG_IMAGE}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            fetchPriority="high"
-            decoding="sync"
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center"
-          />
+          <div className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-10 sm:pt-12">
+            {/* Décor garage fixe plein écran affiché immédiatement */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={SHOWROOM_BG_IMAGE}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              fetchPriority="high"
+              decoding="sync"
+              className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center"
+            />
 
-          {/* Léger dégradé sombre en bas pour garder le texte blanc parfaitement lisible */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[30vh] bg-gradient-to-t from-[#050507]/95 via-[#050507]/55 to-transparent"
-          />
+            {/* Léger dégradé sombre en bas pour garder le texte blanc parfaitement lisible */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[30%] bg-gradient-to-t from-[#050507]/95 via-[#050507]/55 to-transparent"
+            />
 
-          {/* Titre centré en haut */}
-          <div className="relative z-30 mt-2 text-center">
-            <h1 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
-              {t.chooseVehicle}
-            </h1>
-          </div>
-
-          {/* Flèche gauche */}
-          {totalVehicles > 1 && (
-            <button
-              type="button"
-              aria-label={t.prevVehicle}
-              onClick={() => stepCarousel(-1)}
-              className="pointer-events-auto absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
-            >
-              <ChevronLeft className="h-7 w-7 stroke-[1.35]" />
-            </button>
-          )}
-
-          {/* Flèche droite */}
-          {totalVehicles > 1 && (
-            <button
-              type="button"
-              aria-label={t.nextVehicle}
-              onClick={() => stepCarousel(1)}
-              className="pointer-events-auto absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
-            >
-              <ChevronRight className="h-7 w-7 stroke-[1.35]" />
-            </button>
-          )}
-
-          {/* Carrousel 3 emplacements : Centre (vue de face 100%) + Droite (vue biais 82%) + Gauche (vue biais miroir 82%) */}
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
-            <div className="relative flex h-full w-full items-center justify-center translate-y-[6vh]">
-              {carouselSlots.map((car, slotIdx) => {
-                const offset = getCircularOffset(slotIdx, virtualIndex);
-                const prevOffset = getCircularOffset(
-                  slotIdx,
-                  prevVirtualIndexRef.current
-                );
-                const wrapped = Math.abs(offset - prevOffset) > 1;
-                const isCenter = offset === 0;
-                const isLeft = offset === -1;
-                const isSide = Math.abs(offset) === 1;
-                const isVisible = isCenter || isSide;
-
-                const translateX =
-                  offset === 0
-                    ? "0px"
-                    : `calc(${Math.sign(offset) * Math.min(Math.abs(offset), 2)} * min(35vw, 490px))`;
-                const translateY = isCenter ? "0px" : "-22px";
-                const scale = isCenter ? 1 : isSide ? 0.82 : 0.68;
-                const opacity = isCenter ? 1 : isSide ? 0.92 : 0;
-                const filter = isCenter
-                  ? "brightness(1) contrast(1)"
-                  : "brightness(0.35) contrast(1.1)";
-
-                const imageSrc = isCenter ? car.frontImage : car.sideImage;
-
-                return (
-                  <div
-                    key={`${car.id}-${slotIdx}`}
-                    onClick={() => {
-                      if (!isVisible) return;
-                      if (isCenter) {
-                        handleEnterStudio();
-                      } else {
-                        stepCarousel(offset);
-                      }
-                    }}
-                    style={{
-                      transform: `translate3d(${translateX}, ${translateY}, 0) scale(${scale})`,
-                      opacity,
-                      filter,
-                      zIndex: isCenter ? 20 : isSide ? 10 : 0,
-                      transition: wrapped ? "none" : CAROUSEL_TRANSITION,
-                    }}
-                    className={`absolute flex w-[min(62vw,680px)] items-center justify-center will-change-transform ${
-                      isVisible
-                        ? "pointer-events-auto cursor-pointer"
-                        : "pointer-events-none"
-                    }`}
-                  >
-                    <div className="relative aspect-[4/3] w-full">
-                      {/* Ombre douce de contact au sol sous les pneus */}
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          background:
-                            "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.48) 46%, transparent 74%)",
-                        }}
-                        className="pointer-events-none absolute bottom-[8%] left-[12%] right-[12%] h-[11%] blur-[8px]"
-                      />
-
-                      {/* Image HD studio : face au centre, biais à droite, biais miroir horizontal à gauche */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={imageSrc}
-                        alt={`${car.brand} ${car.name}`}
-                        draggable={false}
-                        style={{
-                          transform: isLeft ? "scaleX(-1)" : "scaleX(1)",
-                        }}
-                        className="relative z-10 h-full w-full object-contain"
-                      />
-
-                      {/* Animation CSS "welcome light" (délai 200ms) calée exactement sur les optiques de chaque modèle */}
-                      {isCenter && (
-                        <div
-                          key={activeCar.id}
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 z-20"
-                        >
-                          {/* Phare gauche : cœur blanc vif + halo bleu/blanc */}
-                          <div
-                            style={{
-                              top: car.headlights.top,
-                              left: car.headlights.leftX,
-                            }}
-                            className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
-                          >
-                            <div
-                              style={{
-                                mixBlendMode: "screen",
-                                background:
-                                  "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
-                              }}
-                              className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
-                            />
-                          </div>
-
-                          {/* Phare droit : cœur blanc vif + halo bleu/blanc */}
-                          <div
-                            style={{
-                              top: car.headlights.top,
-                              left: car.headlights.rightX,
-                            }}
-                            className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
-                          >
-                            <div
-                              style={{
-                                mixBlendMode: "screen",
-                                background:
-                                  "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
-                              }}
-                              className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
-                            />
-                          </div>
-
-                          {/* Faisceau / reflet lumineux léger au sol devant le pare-chocs */}
-                          <div
-                            style={{
-                              mixBlendMode: "screen",
-                              background:
-                                "radial-gradient(ellipse at center, rgba(235,246,255,0.42) 0%, rgba(185,218,255,0.18) 44%, transparent 74%)",
-                            }}
-                            className="animate-welcome-headlight absolute bottom-[1%] left-[9%] right-[9%] h-[17%] blur-[16px]"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Infos véhicule + bouton blanc sobre CONFIGURER en bas au centre */}
-          <div className="relative z-30 flex flex-col items-center gap-3.5">
-            <div className="text-center">
-              <p className="text-[11px] font-normal uppercase tracking-[0.26em] text-[#A1A1AA]">
-                {activeCar.brand}
-              </p>
-              <h2 className="mt-1 text-[22px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[26px]">
-                {activeCar.name}
+            {/* Titre centré en haut */}
+            <div className="relative z-30 mt-2 text-center">
+              <h2 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
+                {t.chooseVehicle}
               </h2>
-              <p className="mt-0.5 text-[12px] font-light tracking-[0.06em] text-[#A1A1AA]">
-                {locale === "fr" ? activeCar.specFr : activeCar.specEn} ·{" "}
-                {formatPrice(activeCar.basePrice, locale)}/
-                {dayUnitShort}
-              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleEnterStudio}
-              className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-            >
-              {t.configure}
-            </button>
+            {/* Flèche gauche */}
+            {totalVehicles > 1 && (
+              <button
+                type="button"
+                aria-label={t.prevVehicle}
+                onClick={() => stepCarousel(-1)}
+                className="pointer-events-auto absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+              >
+                <ChevronLeft className="h-7 w-7 stroke-[1.35]" />
+              </button>
+            )}
+
+            {/* Flèche droite */}
+            {totalVehicles > 1 && (
+              <button
+                type="button"
+                aria-label={t.nextVehicle}
+                onClick={() => stepCarousel(1)}
+                className="pointer-events-auto absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+              >
+                <ChevronRight className="h-7 w-7 stroke-[1.35]" />
+              </button>
+            )}
+
+            {/* Carrousel 3 emplacements : Centre (vue de face 100%) + Droite (vue biais 82%) + Gauche (vue biais miroir 82%) */}
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
+              <div className="relative flex h-full w-full items-center justify-center translate-y-[6%]">
+                {carouselSlots.map((car, slotIdx) => {
+                  const offset = getCircularOffset(slotIdx, virtualIndex);
+                  const prevOffset = getCircularOffset(
+                    slotIdx,
+                    prevVirtualIndexRef.current
+                  );
+                  const wrapped = Math.abs(offset - prevOffset) > 1;
+                  const isCenter = offset === 0;
+                  const isLeft = offset === -1;
+                  const isSide = Math.abs(offset) === 1;
+                  const isVisible = isCenter || isSide;
+
+                  const translateX =
+                    offset === 0
+                      ? "0px"
+                      : `calc(${Math.sign(offset) * Math.min(Math.abs(offset), 2)} * min(35vw, 490px))`;
+                  const translateY = isCenter ? "0px" : "-22px";
+                  const scale = isCenter ? 1 : isSide ? 0.82 : 0.68;
+                  const opacity = isCenter ? 1 : isSide ? 0.92 : 0;
+                  const filter = isCenter
+                    ? "brightness(1) contrast(1)"
+                    : "brightness(0.35) contrast(1.1)";
+
+                  const imageSrc = isCenter ? car.frontImage : car.sideImage;
+
+                  return (
+                    <div
+                      key={`${car.id}-${slotIdx}`}
+                      onClick={() => {
+                        if (!isVisible) return;
+                        if (isCenter) {
+                          handleEnterStudio();
+                        } else {
+                          stepCarousel(offset);
+                        }
+                      }}
+                      style={{
+                        transform: `translate3d(${translateX}, ${translateY}, 0) scale(${scale})`,
+                        opacity,
+                        filter,
+                        zIndex: isCenter ? 20 : isSide ? 10 : 0,
+                        transition: wrapped ? "none" : CAROUSEL_TRANSITION,
+                      }}
+                      className={`absolute flex w-[min(62vw,680px)] items-center justify-center will-change-transform ${
+                        isVisible
+                          ? "pointer-events-auto cursor-pointer"
+                          : "pointer-events-none"
+                      }`}
+                    >
+                      <div className="relative aspect-[4/3] w-full">
+                        {/* Ombre douce de contact au sol sous les pneus */}
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            background:
+                              "radial-gradient(ellipse at center, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.48) 46%, transparent 74%)",
+                          }}
+                          className="pointer-events-none absolute bottom-[8%] left-[12%] right-[12%] h-[11%] blur-[8px]"
+                        />
+
+                        {/* Image HD studio : face au centre, biais à droite, biais miroir horizontal à gauche */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imageSrc}
+                          alt={`${car.brand} ${car.name}`}
+                          draggable={false}
+                          style={{
+                            transform: isLeft ? "scaleX(-1)" : "scaleX(1)",
+                          }}
+                          className="relative z-10 h-full w-full object-contain"
+                        />
+
+                        {/* Animation CSS "welcome light" (délai 200ms) calée exactement sur les optiques de chaque modèle */}
+                        {isCenter && (
+                          <div
+                            key={activeCar.id}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 z-20"
+                          >
+                            {/* Phare gauche : cœur blanc vif + halo bleu/blanc */}
+                            <div
+                              style={{
+                                top: car.headlights.top,
+                                left: car.headlights.leftX,
+                              }}
+                              className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
+                            >
+                              <div
+                                style={{
+                                  mixBlendMode: "screen",
+                                  background:
+                                    "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
+                                }}
+                                className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
+                              />
+                            </div>
+
+                            {/* Phare droit : cœur blanc vif + halo bleu/blanc */}
+                            <div
+                              style={{
+                                top: car.headlights.top,
+                                left: car.headlights.rightX,
+                              }}
+                              className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
+                            >
+                              <div
+                                style={{
+                                  mixBlendMode: "screen",
+                                  background:
+                                    "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
+                                }}
+                                className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
+                              />
+                            </div>
+
+                            {/* Faisceau / reflet lumineux léger au sol devant le pare-chocs */}
+                            <div
+                              style={{
+                                mixBlendMode: "screen",
+                                background:
+                                  "radial-gradient(ellipse at center, rgba(235,246,255,0.42) 0%, rgba(185,218,255,0.18) 44%, transparent 74%)",
+                              }}
+                              className="animate-welcome-headlight absolute bottom-[1%] left-[9%] right-[9%] h-[17%] blur-[16px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Infos véhicule + bouton blanc sobre CONFIGURER en bas au centre */}
+            <div className="relative z-30 flex flex-col items-center gap-3.5">
+              <div className="text-center">
+                <p className="text-[11px] font-normal uppercase tracking-[0.26em] text-[#A1A1AA]">
+                  {activeCar.brand}
+                </p>
+                <h3 className="mt-1 text-[22px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[26px]">
+                  {activeCar.name}
+                </h3>
+                <p className="mt-0.5 text-[12px] font-light tracking-[0.06em] text-[#A1A1AA]">
+                  {locale === "fr" ? activeCar.specFr : activeCar.specEn} ·{" "}
+                  {formatPrice(activeCar.basePrice, locale)}/
+                  {dayUnitShort}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleEnterStudio}
+                className="h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              >
+                {t.configure}
+              </button>
+            </div>
           </div>
         </section>
-      )}
+
+        {/* SECTION 3 : PASSAGE À L'ACTION */}
+        <LandingActionSection
+          locale={locale}
+          sending={sendingOnboardingWa}
+          onCreateShowroom={handleCreateShowroomRequest}
+        />
+      </main>
+
+      {/* FOOTER ULTRA-SOBRE SUR UNE LIGNE */}
+      <LandingFooter locale={locale} onOpenLegal={setLegalModal} />
 
       {/* CANVAS CONFIGURATEUR 3D PRÉCHAUFFÉ EN ARRIÈRE-PLAN (ouverture instantanée au clic sur CONFIGURER) */}
       {(prewarmStudio || view === "studio") && (
         <div
           aria-hidden={view !== "studio"}
-          className={`absolute inset-0 z-10 ${
+          className={`fixed inset-0 z-50 bg-[#050507] ${
             view === "studio"
-              ? "opacity-100 pointer-events-auto visible"
-              : "opacity-0 pointer-events-none invisible"
+              ? "pointer-events-auto visible opacity-100"
+              : "pointer-events-none invisible opacity-0"
           }`}
         >
           <StudioScene
@@ -512,9 +542,69 @@ export function FleetStudioApp() {
         </div>
       )}
 
-      {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE */}
+      {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE (PLEIN ÉCRAN) */}
       {view === "studio" && (
-        <>
+        <div className="pointer-events-none fixed inset-0 z-50 select-none text-[#FFFFFF]">
+          {/* Néon LED horizontal blanc au plafond (uniquement dans le Configurateur 3D) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
+          >
+            <div
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
+              }}
+              className="h-[2px] w-[min(680px,56vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
+            />
+          </div>
+
+          {/* Header discret du Configurateur 3D : Retour Flotte + Logo FS + Switch FR/EN */}
+          <header className="pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={handleBackToCarousel}
+                className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50"
+              >
+                <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                <span>{t.backToFleet}</span>
+              </button>
+              <FleetLogo />
+            </div>
+
+            <div
+              role="group"
+              aria-label="Language"
+              className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
+            >
+              <button
+                type="button"
+                onClick={() => setLocale("fr")}
+                className={`px-1.5 py-1 transition-colors duration-150 ${
+                  locale === "fr"
+                    ? "font-medium text-[#FFFFFF]"
+                    : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                }`}
+              >
+                FR
+              </button>
+              <span className="text-[#8A8A8E]/40" aria-hidden="true">
+                /
+              </span>
+              <button
+                type="button"
+                onClick={() => setLocale("en")}
+                className={`px-1.5 py-1 transition-colors duration-150 ${
+                  locale === "en"
+                    ? "font-medium text-[#FFFFFF]"
+                    : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </header>
 
           {/* Voile de transition doux pendant le montage initial du modèle 3D */}
           <div
@@ -562,7 +652,7 @@ export function FleetStudioApp() {
                 );
               })}
             </div>
-            <span className="text-[11px] font-normal tracking-[0.14em] text-[#8A8A8E] uppercase">
+            <span className="text-[11px] font-normal uppercase tracking-[0.14em] text-[#8A8A8E]">
               {getPaintLabel(paintId, locale)}
             </span>
           </div>
@@ -700,8 +790,24 @@ export function FleetStudioApp() {
               </button>
             </div>
           </aside>
-        </>
+        </div>
       )}
-    </main>
+
+      {/* MODALE LÉGALE RGPD / CGU */}
+      {legalModal && (
+        <LegalModal
+          title={
+            legalModal === "rgpd" ? t.landing.rgpdTitle : t.landing.cguTitle
+          }
+          paragraphs={
+            legalModal === "rgpd"
+              ? t.landing.rgpdParagraphs
+              : t.landing.cguParagraphs
+          }
+          closeLabel={t.landing.close}
+          onClose={() => setLegalModal(null)}
+        />
+      )}
+    </div>
   );
 }
