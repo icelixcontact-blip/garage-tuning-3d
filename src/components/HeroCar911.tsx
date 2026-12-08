@@ -9,44 +9,108 @@ export const HERO_CAR_911_MODEL_PATH = "/models/porsche-911.glb";
 const DRACO_DECODER_PATH = "/draco/";
 
 /**
- * Mots-clés ciblant les écussons, logos, lettrages et plaques à masquer.
- * Note : le fichier 2021_porsche_911_turbo_s_992.glb préfixe presque tous ses
- * meshes avec le namespace Maya "Porsche:" / "Porsche_911TurboS992..." et les
- * tags matériaux "Textured" / "NonTextured". On retire ces préfixes/tags avant
- * le test pour ne pas masquer la carrosserie, les vitres ou les jantes.
+ * Mots-clés stricts ciblant uniquement les petits écussons, logos et plaques.
+ * Ne contient jamais "porsche", "911" ni "carrera" pour ne pas masquer la carrosserie.
  */
 const HIDDEN_MESH_KEYWORDS = [
   "badge",
-  "badging",
   "logo",
   "emblem",
   "crest",
-  "porsche",
-  "carrera",
-  "911",
-  "text",
-  "letter",
   "decal",
   "plate",
 ] as const;
 
-function normalizeMeshNameForBadgeCheck(rawName: string): string {
-  return rawName
-    .toLowerCase()
-    .replace(/porsche:porsche_911turbos992_2021/g, "")
-    .replace(/porsche_911turbos992(?:_202|_2)?/g, "")
-    .replace(/porsche_911turbos9?/g, "")
-    .replace(/porsche_911tur(?:bo)?/g, "")
-    .replace(/porsche_911t?/g, "")
-    .replace(/porsche_91/g, "")
-    .replace(/porsche:/g, "")
-    .replace(/geo_porsche__/g, "geo_")
-    .replace(/nontextured|textured|nontextu/g, "");
+/**
+ * Mots-clés protégés (carrosserie, vitres, roues, optiques, structure) :
+ * un mesh portant l'un de ces mots ne sera jamais masqué.
+ */
+const PROTECTED_BODY_KEYWORDS = [
+  "body",
+  "paint",
+  "carpaint",
+  "chassis",
+  "bumper",
+  "hood",
+  "bonnet",
+  "door",
+  "fender",
+  "roof",
+  "trunk",
+  "wing",
+  "spoiler",
+  "glass",
+  "window",
+  "windshield",
+  "wheel",
+  "rim",
+  "tire",
+  "tyre",
+  "light",
+  "headlight",
+  "taillight",
+  "mirror",
+  "grille",
+  "diffuser",
+  "interior",
+  "frame",
+  "shell",
+  "panel",
+  "quarter",
+  "skirt",
+  "sill",
+] as const;
+
+function shouldHideBadgeMesh(child: THREE.Object3D): boolean {
+  // Ne masque jamais un groupe parent ni un nœud qui contient des enfants
+  if (!(child instanceof THREE.Mesh) || child.children.length > 0) {
+    return false;
+  }
+
+  const lower = (child.name || "").toLowerCase();
+  if (!lower) return false;
+
+  // Ne masque jamais un élément de carrosserie ou structurel
+  if (PROTECTED_BODY_KEYWORDS.some((kw) => lower.includes(kw))) {
+    return false;
+  }
+
+  return HIDDEN_MESH_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
-function shouldHideMesh(meshName: string): boolean {
-  const normalized = normalizeMeshNameForBadgeCheck(meshName);
-  return HIDDEN_MESH_KEYWORDS.some((keyword) => normalized.includes(keyword));
+function isFrontHeadlightMesh(mesh: THREE.Mesh): boolean {
+  const meshName = (mesh.name || "").toLowerCase();
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const matNames = mats.map((m) => (m?.name || "").toLowerCase()).join(" ");
+  const combined = `${meshName} ${matNames}`;
+
+  // Exclut feux arrière, freins, clignotants, éclairage intérieur et plaque
+  if (
+    combined.includes("tail") ||
+    combined.includes("rear") ||
+    combined.includes("brake") ||
+    combined.includes("reverse") ||
+    combined.includes("back") ||
+    combined.includes("interior") ||
+    combined.includes("plate") ||
+    combined.includes("glass") ||
+    combined.includes("lens")
+  ) {
+    return false;
+  }
+
+  return (
+    combined.includes("headlight") ||
+    combined.includes("head_light") ||
+    combined.includes("front_light") ||
+    combined.includes("frontlight") ||
+    combined.includes("drl") ||
+    combined.includes("daylight") ||
+    combined.includes("daytime") ||
+    combined.includes("lamp_front") ||
+    combined.includes("led_front") ||
+    combined.includes("emissive_front")
+  );
 }
 
 export type HeroCar911Props = Omit<ThreeElements["group"], "ref"> & {
@@ -73,14 +137,32 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
       const hiddenMeshes: string[] = [];
 
       clone.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const name = child.name || "(unnamed)";
-          allMeshes.push(name);
+        if (!(child instanceof THREE.Mesh)) return;
 
-          if (shouldHideMesh(name)) {
-            child.visible = false;
-            hiddenMeshes.push(name);
-          }
+        const name = child.name || "(unnamed)";
+        allMeshes.push(name);
+
+        if (shouldHideBadgeMesh(child)) {
+          child.visible = false;
+          hiddenMeshes.push(name);
+          return;
+        }
+
+        // Léger éclat lumineux blanc/bleuté sur les phares avant si présents
+        if (isFrontHeadlightMesh(child) && child.material) {
+          const applyGlow = (orig: THREE.Material): THREE.Material => {
+            const mat = orig.clone();
+            if ("emissive" in mat && mat instanceof THREE.MeshStandardMaterial) {
+              mat.emissive = new THREE.Color("#D8ECFF");
+              mat.emissiveIntensity = 1.65;
+              mat.needsUpdate = true;
+            }
+            return mat;
+          };
+
+          child.material = Array.isArray(child.material)
+            ? child.material.map(applyGlow)
+            : applyGlow(child.material);
         }
       });
 
@@ -117,5 +199,7 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
 );
 
 HeroCar911.displayName = "HeroCar911";
+
+useGLTF.preload(HERO_CAR_911_MODEL_PATH, DRACO_DECODER_PATH);
 
 export default HeroCar911;

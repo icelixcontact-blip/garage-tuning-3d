@@ -74,39 +74,41 @@ function LoadedVehicle({
     [paintId]
   );
 
-  const { cloned, normScale, normOffset } = useMemo(() => {
+  const { cloned, normScale, normOffset, normRotY } = useMemo(() => {
     const root = scene.clone(true);
     root.updateMatrixWorld(true);
 
-    // Redressement parfait des roues avant braquées (20°) sur m4-hero.glb
-    const steeredLeft: THREE.Object3D[] = [];
-    const steeredRight: THREE.Object3D[] = [];
-    root.traverse((obj) => {
-      const qy = Math.abs(obj.quaternion.y);
-      if (Math.abs(qy - 0.573576) < 0.02 || Math.abs(qy - 0.819152) < 0.02) {
-        if (obj.position.x >= 0) steeredLeft.push(obj);
-        else steeredRight.push(obj);
-      }
-    });
+    // Redressement parfait des roues avant braquées (20°) uniquement sur m4-hero.glb
+    if (vehicle.id === "bmw-m4" || vehicle.modelPath.includes("m4-hero")) {
+      const steeredLeft: THREE.Object3D[] = [];
+      const steeredRight: THREE.Object3D[] = [];
+      root.traverse((obj) => {
+        const qy = Math.abs(obj.quaternion.y);
+        if (Math.abs(qy - 0.573576) < 0.02 || Math.abs(qy - 0.819152) < 0.02) {
+          if (obj.position.x >= 0) steeredLeft.push(obj);
+          else steeredRight.push(obj);
+        }
+      });
 
-    const straightenGroup = (items: THREE.Object3D[]) => {
-      if (items.length === 0) return;
-      const groupBox = new THREE.Box3();
-      for (const it of items) {
-        groupBox.expandByObject(it);
-      }
-      const pivot = groupBox.getCenter(new THREE.Vector3());
-      const yAxis = new THREE.Vector3(0, 1, 0);
-      const angle = THREE.MathUtils.degToRad(20);
-      for (const it of items) {
-        it.position.sub(pivot).applyAxisAngle(yAxis, angle).add(pivot);
-        it.rotateOnWorldAxis(yAxis, angle);
-      }
-    };
+      const straightenGroup = (items: THREE.Object3D[]) => {
+        if (items.length === 0) return;
+        const groupBox = new THREE.Box3();
+        for (const it of items) {
+          groupBox.expandByObject(it);
+        }
+        const pivot = groupBox.getCenter(new THREE.Vector3());
+        const yAxis = new THREE.Vector3(0, 1, 0);
+        const angle = THREE.MathUtils.degToRad(20);
+        for (const it of items) {
+          it.position.sub(pivot).applyAxisAngle(yAxis, angle).add(pivot);
+          it.rotateOnWorldAxis(yAxis, angle);
+        }
+      };
 
-    straightenGroup(steeredLeft);
-    straightenGroup(steeredRight);
-    root.updateMatrixWorld(true);
+      straightenGroup(steeredLeft);
+      straightenGroup(steeredRight);
+      root.updateMatrixWorld(true);
+    }
 
     const box = new THREE.Box3().setFromObject(root);
     const size = new THREE.Vector3();
@@ -116,14 +118,14 @@ function LoadedVehicle({
 
     const maxDim = Math.max(size.x, size.y, size.z) || 1;
     const scale = vehicle.targetLength / maxDim;
-    const offset: [number, number, number] = [
-      -center.x * scale,
-      -box.min.y * scale,
-      -center.z * scale,
-    ];
+    const alignY = size.x > size.z ? Math.PI / 2 : 0;
+    const offset: [number, number, number] =
+      alignY !== 0
+        ? [-center.z * scale, -box.min.y * scale, center.x * scale]
+        : [-center.x * scale, -box.min.y * scale, -center.z * scale];
 
-    return { cloned: root, normScale: scale, normOffset: offset };
-  }, [scene, vehicle.targetLength]);
+    return { cloned: root, normScale: scale, normOffset: offset, normRotY: alignY };
+  }, [scene, vehicle.id, vehicle.modelPath, vehicle.targetLength]);
 
   useEffect(() => {
     const bodyMats: THREE.MeshPhysicalMaterial[] = [];
@@ -304,7 +306,7 @@ function LoadedVehicle({
 
   return (
     <group>
-      <group position={normOffset} scale={normScale}>
+      <group position={normOffset} rotation={[0, normRotY, 0]} scale={normScale}>
         <primitive object={cloned} />
       </group>
 

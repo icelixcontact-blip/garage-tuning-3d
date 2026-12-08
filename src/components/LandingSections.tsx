@@ -107,6 +107,135 @@ function computeBandOpacity(
   return fadeIn * fadeOut;
 }
 
+interface HeroOverlayRefs {
+  step1Ref: React.RefObject<HTMLDivElement | null>;
+  step2Ref: React.RefObject<HTMLDivElement | null>;
+  step3Ref: React.RefObject<HTMLDivElement | null>;
+  bgWordRef: React.RefObject<HTMLDivElement | null>;
+  floorGlowRef: React.RefObject<HTMLDivElement | null>;
+}
+
+function applyHeroOverlays(p: number, refs: HeroOverlayRefs) {
+  const t23 = smoothStepRange(p, 0.56, 0.88);
+  const op1 = computeBandOpacity(p, 0.0, 0.0, 0.23, 0.34);
+  const op2 = computeBandOpacity(p, 0.28, 0.38, 0.57, 0.67);
+  const op3 = computeBandOpacity(p, 0.62, 0.73, 1.1, 1.2);
+
+  if (refs.step1Ref.current) {
+    refs.step1Ref.current.style.opacity = op1.toFixed(3);
+    refs.step1Ref.current.style.transform = `translate3d(0, ${((1 - op1) * -14).toFixed(1)}px, 0)`;
+    refs.step1Ref.current.style.pointerEvents = op1 > 0.45 ? "auto" : "none";
+  }
+  if (refs.bgWordRef.current) {
+    refs.bgWordRef.current.style.opacity = op1.toFixed(3);
+    refs.bgWordRef.current.style.transform = `translate3d(0, ${((1 - op1) * -10).toFixed(1)}px, 0)`;
+  }
+  if (refs.step2Ref.current) {
+    refs.step2Ref.current.style.opacity = op2.toFixed(3);
+    refs.step2Ref.current.style.transform = `translate3d(0, ${((1 - op2) * 14).toFixed(1)}px, 0)`;
+    refs.step2Ref.current.style.pointerEvents = op2 > 0.45 ? "auto" : "none";
+  }
+  if (refs.step3Ref.current) {
+    refs.step3Ref.current.style.opacity = op3.toFixed(3);
+    refs.step3Ref.current.style.transform = `translate3d(0, ${((1 - op3) * 14).toFixed(1)}px, 0)`;
+    refs.step3Ref.current.style.pointerEvents = op3 > 0.45 ? "auto" : "none";
+  }
+  if (refs.floorGlowRef.current) {
+    const floorOp = THREE.MathUtils.lerp(1, 0.45, t23);
+    refs.floorGlowRef.current.style.opacity = floorOp.toFixed(3);
+  }
+}
+
+function createHeroHeadlightHaloTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half * 0.8, 4, half, half, half * 0.96);
+  grad.addColorStop(0.0, "rgba(232, 245, 255, 0.55)");
+  grad.addColorStop(0.32, "rgba(195, 224, 255, 0.24)");
+  grad.addColorStop(0.7, "rgba(165, 205, 255, 0.06)");
+  grad.addColorStop(1.0, "rgba(165, 205, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function computeRigTargets(p: number, isDesktop: boolean) {
+  const t12 = smoothStepRange(p, 0.16, 0.48);
+  const t23 = smoothStepRange(p, 0.56, 0.88);
+
+  const stage1X = isDesktop ? 0.15 : 0.0;
+  const stage1Y = -0.34;
+  const stage1Z = 0.0;
+
+  const stage2X = isDesktop ? 1.18 : 0.0;
+  const stage2Y = -0.18;
+  const stage2Z = 0.25;
+
+  const stage3X = 0.0;
+  const stage3Y = 0.0;
+  const stage3Z = 0.0;
+
+  const targetCarX = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(stage1X, stage2X, t12),
+    stage3X,
+    t23
+  );
+  const targetCarY = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(stage1Y, stage2Y, t12),
+    stage3Y,
+    t23
+  );
+  const targetCarZ = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(stage1Z, stage2Z, t12),
+    stage3Z,
+    t23
+  );
+
+  const targetRotY = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(-Math.PI / 2, -0.58, t12),
+    0.0,
+    t23
+  );
+
+  const cam1Z = isDesktop ? 6.1 : 7.1;
+  const cam2Z = isDesktop ? 5.75 : 6.8;
+  const cam3Y = isDesktop ? 6.35 : 7.4;
+
+  const targetCamX = 0.0;
+  const targetCamY = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(0.72, 1.15, t12),
+    cam3Y,
+    t23
+  );
+  const targetCamZ = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(cam1Z, cam2Z, t12),
+    0.36,
+    t23
+  );
+  const targetLookY = THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(0.22, 0.26, t12),
+    0.0,
+    t23
+  );
+
+  return {
+    targetCarX,
+    targetCarY,
+    targetCarZ,
+    targetRotY,
+    targetCamX,
+    targetCamY,
+    targetCamZ,
+    targetLookY,
+  };
+}
+
 interface HeroScrollRigProps {
   scrollProgressRef: React.MutableRefObject<number>;
   step1Ref: React.RefObject<HTMLDivElement | null>;
@@ -131,53 +260,77 @@ function HeroScrollRig({
   const normalizedGroupRef = useRef<THREE.Group>(null);
   const carRef = useRef<THREE.Group>(null);
 
-  const dampedProgressRef = useRef(0);
-  const currentCamPos = useRef(new THREE.Vector3(0, 0.78, 6.2));
-  const currentLookAt = useRef(new THREE.Vector3(0, 0.25, 0));
+  const dampedProgressRef = useRef(scrollProgressRef.current);
+  const currentCamPos = useRef(new THREE.Vector3(0, 0.72, isDesktop ? 6.1 : 7.1));
+  const currentLookAt = useRef(new THREE.Vector3(0, 0.22, 0));
 
-  // Normalise automatiquement l'échelle et le centrage au sol de HeroCar911 au montage
+  const headlightHaloTex = useMemo(
+    () => (typeof document !== "undefined" ? createHeroHeadlightHaloTexture() : null),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      headlightHaloTex?.dispose();
+    };
+  }, [headlightHaloTex]);
+
+  // Normalise automatiquement l'échelle, le centrage au sol et la pose initiale dès le montage
   useLayoutEffect(() => {
     const car = carRef.current;
     const norm = normalizedGroupRef.current;
-    if (!car || !norm) return;
+    if (car && norm) {
+      norm.position.set(0, 0, 0);
+      norm.rotation.set(0, 0, 0);
+      norm.scale.setScalar(1);
+      car.updateMatrixWorld(true);
 
-    norm.position.set(0, 0, 0);
-    norm.rotation.set(0, 0, 0);
-    norm.scale.setScalar(1);
-    car.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(car);
+      if (!box.isEmpty()) {
+        const boxSize = new THREE.Vector3();
+        const boxCenter = new THREE.Vector3();
+        box.getSize(boxSize);
+        box.getCenter(boxCenter);
 
-    const box = new THREE.Box3().setFromObject(car);
-    if (box.isEmpty()) return;
+        const maxDim = Math.max(boxSize.x, boxSize.y, boxSize.z) || 1;
+        const targetLength = 4.35;
+        const scale = targetLength / maxDim;
 
-    const boxSize = new THREE.Vector3();
-    const boxCenter = new THREE.Vector3();
-    box.getSize(boxSize);
-    box.getCenter(boxCenter);
+        // Si le modèle a son axe longitudinal sur X plutôt que Z, on l'aligne sur Z
+        const alignY = boxSize.x > boxSize.z ? Math.PI / 2 : 0;
 
-    const maxDim = Math.max(boxSize.x, boxSize.y, boxSize.z) || 1;
-    const targetLength = 4.35;
-    const scale = targetLength / maxDim;
+        norm.scale.setScalar(scale);
+        norm.rotation.set(0, alignY, 0);
 
-    // Si le modèle a son axe longitudinal sur X plutôt que Z, on l'aligne sur Z
-    const alignY = boxSize.x > boxSize.z ? Math.PI / 2 : 0;
-
-    norm.scale.setScalar(scale);
-    norm.rotation.set(0, alignY, 0);
-
-    if (alignY !== 0) {
-      norm.position.set(
-        -boxCenter.z * scale,
-        -box.min.y * scale,
-        boxCenter.x * scale
-      );
-    } else {
-      norm.position.set(
-        -boxCenter.x * scale,
-        -box.min.y * scale,
-        -boxCenter.z * scale
-      );
+        if (alignY !== 0) {
+          norm.position.set(
+            -boxCenter.z * scale,
+            -box.min.y * scale,
+            boxCenter.x * scale
+          );
+        } else {
+          norm.position.set(
+            -boxCenter.x * scale,
+            -box.min.y * scale,
+            -boxCenter.z * scale
+          );
+        }
+      }
     }
-  }, []);
+
+    // Aligne immédiatement la 911 et la caméra sur la progression de scroll actuelle
+    const initialP = scrollProgressRef.current;
+    dampedProgressRef.current = initialP;
+    const init = computeRigTargets(initialP, isDesktop);
+    if (animatedGroupRef.current) {
+      animatedGroupRef.current.position.set(init.targetCarX, init.targetCarY, init.targetCarZ);
+      animatedGroupRef.current.rotation.y = init.targetRotY;
+    }
+    currentCamPos.current.set(init.targetCamX, init.targetCamY, init.targetCamZ);
+    currentLookAt.current.set(0, init.targetLookY, 0);
+    camera.position.copy(currentCamPos.current);
+    camera.lookAt(currentLookAt.current);
+  }, [camera, isDesktop, scrollProgressRef]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
@@ -185,40 +338,16 @@ function HeroScrollRig({
     const p = THREE.MathUtils.damp(dampedProgressRef.current, rawP, 6.5, dt);
     dampedProgressRef.current = p;
 
-    // Interpolation fluide entre les 3 étapes :
-    // Étape 1 (0 -> 0.33) : Profil au centre-bas
-    // Étape 2 (0.33 -> 0.66) : 3/4 avant décalée à droite
-    // Étape 3 (0.66 -> 1.0) : Vue verticale du dessus au centre
-    const t12 = smoothStepRange(p, 0.16, 0.48);
-    const t23 = smoothStepRange(p, 0.56, 0.88);
-
-    // Position de la voiture
-    const stage1X = isDesktop ? 0.15 : 0.0;
-    const stage1Y = -0.34;
-    const stage1Z = 0.0;
-
-    const stage2X = isDesktop ? 1.18 : 0.0;
-    const stage2Y = -0.18;
-    const stage2Z = 0.25;
-
-    const stage3X = 0.0;
-    const stage3Y = 0.0;
-    const stage3Z = 0.0;
-
-    const pos12X = THREE.MathUtils.lerp(stage1X, stage2X, t12);
-    const pos12Y = THREE.MathUtils.lerp(stage1Y, stage2Y, t12);
-    const pos12Z = THREE.MathUtils.lerp(stage1Z, stage2Z, t12);
-
-    const targetCarX = THREE.MathUtils.lerp(pos12X, stage3X, t23);
-    const targetCarY = THREE.MathUtils.lerp(pos12Y, stage3Y, t23);
-    const targetCarZ = THREE.MathUtils.lerp(pos12Z, stage3Z, t23);
-
-    // Rotation Y de la voiture : Profil (-90°) -> 3/4 avant (-34°) -> Verticale centrée (0°)
-    const rot1Y = -Math.PI / 2;
-    const rot2Y = -0.58;
-    const rot3Y = 0.0;
-    const rot12Y = THREE.MathUtils.lerp(rot1Y, rot2Y, t12);
-    const targetRotY = THREE.MathUtils.lerp(rot12Y, rot3Y, t23);
+    const {
+      targetCarX,
+      targetCarY,
+      targetCarZ,
+      targetRotY,
+      targetCamX,
+      targetCamY,
+      targetCamZ,
+      targetLookY,
+    } = computeRigTargets(p, isDesktop);
 
     if (animatedGroupRef.current) {
       animatedGroupRef.current.position.x = THREE.MathUtils.damp(
@@ -246,33 +375,6 @@ function HeroScrollRig({
         dt
       );
     }
-
-    // Caméra : Profil horizontal -> 3/4 studio -> Zénithale verticale au-dessus de la voiture
-    const cam1X = 0.0;
-    const cam1Y = 0.72;
-    const cam1Z = isDesktop ? 6.1 : 7.1;
-
-    const cam2X = 0.0;
-    const cam2Y = 1.15;
-    const cam2Z = isDesktop ? 5.75 : 6.8;
-
-    const cam3X = 0.0;
-    const cam3Y = isDesktop ? 6.35 : 7.4;
-    const cam3Z = 0.36; // Léger offset Z pour éviter tout retournement du vecteur up
-
-    const cam12X = THREE.MathUtils.lerp(cam1X, cam2X, t12);
-    const cam12Y = THREE.MathUtils.lerp(cam1Y, cam2Y, t12);
-    const cam12Z = THREE.MathUtils.lerp(cam1Z, cam2Z, t12);
-
-    const targetCamX = THREE.MathUtils.lerp(cam12X, cam3X, t23);
-    const targetCamY = THREE.MathUtils.lerp(cam12Y, cam3Y, t23);
-    const targetCamZ = THREE.MathUtils.lerp(cam12Z, cam3Z, t23);
-
-    const look1Y = 0.22;
-    const look2Y = 0.26;
-    const look3Y = 0.0;
-    const look12Y = THREE.MathUtils.lerp(look1Y, look2Y, t12);
-    const targetLookY = THREE.MathUtils.lerp(look12Y, look3Y, t23);
 
     currentCamPos.current.x = THREE.MathUtils.damp(
       currentCamPos.current.x,
@@ -302,34 +404,13 @@ function HeroScrollRig({
     camera.position.copy(currentCamPos.current);
     camera.lookAt(currentLookAt.current);
 
-    // Mise à jour directe des overlays DOM via refs (0 re-render React)
-    const op1 = computeBandOpacity(p, 0.0, 0.0, 0.23, 0.34);
-    const op2 = computeBandOpacity(p, 0.28, 0.38, 0.57, 0.67);
-    const op3 = computeBandOpacity(p, 0.62, 0.73, 1.1, 1.2);
-
-    if (step1Ref.current) {
-      step1Ref.current.style.opacity = op1.toFixed(3);
-      step1Ref.current.style.transform = `translate3d(0, ${((1 - op1) * -14).toFixed(1)}px, 0)`;
-      step1Ref.current.style.pointerEvents = op1 > 0.45 ? "auto" : "none";
-    }
-    if (bgWordRef.current) {
-      bgWordRef.current.style.opacity = op1.toFixed(3);
-      bgWordRef.current.style.transform = `translate3d(0, ${((1 - op1) * -10).toFixed(1)}px, 0)`;
-    }
-    if (step2Ref.current) {
-      step2Ref.current.style.opacity = op2.toFixed(3);
-      step2Ref.current.style.transform = `translate3d(0, ${((1 - op2) * 14).toFixed(1)}px, 0)`;
-      step2Ref.current.style.pointerEvents = op2 > 0.45 ? "auto" : "none";
-    }
-    if (step3Ref.current) {
-      step3Ref.current.style.opacity = op3.toFixed(3);
-      step3Ref.current.style.transform = `translate3d(0, ${((1 - op3) * 14).toFixed(1)}px, 0)`;
-      step3Ref.current.style.pointerEvents = op3 > 0.45 ? "auto" : "none";
-    }
-    if (floorGlowRef.current) {
-      const floorOp = THREE.MathUtils.lerp(1, 0.45, t23);
-      floorGlowRef.current.style.opacity = floorOp.toFixed(3);
-    }
+    applyHeroOverlays(p, {
+      step1Ref,
+      step2Ref,
+      step3Ref,
+      bgWordRef,
+      floorGlowRef,
+    });
   });
 
   return (
@@ -337,6 +418,54 @@ function HeroScrollRig({
       <group ref={normalizedGroupRef}>
         <HeroCar911 ref={carRef} />
       </group>
+
+      {/* Deux petits halos lumineux discrets blanc/bleuté devant les phares avant */}
+      {headlightHaloTex && (
+        <>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[-0.66, 0.015, 2.38]}
+            renderOrder={2}
+          >
+            <planeGeometry args={[1.1, 1.55]} />
+            <meshBasicMaterial
+              map={headlightHaloTex}
+              transparent
+              opacity={0.48}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[0.66, 0.015, 2.38]}
+            renderOrder={2}
+          >
+            <planeGeometry args={[1.1, 1.55]} />
+            <meshBasicMaterial
+              map={headlightHaloTex}
+              transparent
+              opacity={0.48}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </>
+      )}
+      <pointLight
+        position={[-0.66, 0.56, 2.12]}
+        intensity={1.55}
+        distance={2.2}
+        decay={2}
+        color="#D8ECFF"
+      />
+      <pointLight
+        position={[0.66, 0.56, 2.12]}
+        intensity={1.55}
+        distance={2.2}
+        decay={2}
+        color="#D8ECFF"
+      />
 
       {/* Ombre de contact et reflet subtil au sol sous la voiture */}
       <ContactShadows
@@ -351,17 +480,16 @@ function HeroScrollRig({
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <circleGeometry args={[3.6, 48]} />
         <meshStandardMaterial
-          color="#111113"
-          roughness={0.28}
+          color="#14161A"
+          roughness={0.26}
           metalness={0.65}
           transparent
-          opacity={0.34}
+          opacity={0.38}
         />
       </mesh>
     </group>
   );
 }
-
 const STEP2_BADGES = [
   {
     label: "Chargement instantané",
@@ -429,43 +557,55 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
 
   const envLightformers = useMemo(
     () => (
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={256} frames={1}>
         <group>
           <mesh scale={25}>
             <sphereGeometry args={[1, 16, 12]} />
-            <meshBasicMaterial color="#050506" side={THREE.BackSide} />
+            <meshBasicMaterial color="#0B0D12" side={THREE.BackSide} />
           </mesh>
+          {/* Grande softbox studio zénithale pour souligner la ligne de toit et le capot */}
           <Lightformer
             form="rect"
-            intensity={1.6}
-            position={[0, 4.5, 2.2]}
+            intensity={2.6}
+            position={[0, 4.8, 2.0]}
             rotation={[Math.PI / 2, 0, 0]}
-            scale={[8, 0.18, 1]}
+            scale={[10, 0.9, 1]}
             color="#FFFFFF"
           />
+          {/* Rim light studio douce par-dessus l'arrière pour détacher la silhouette */}
+          <Lightformer
+            form="rect"
+            intensity={2.2}
+            position={[0, 4.6, -2.6]}
+            rotation={[Math.PI / 2.2, 0, 0]}
+            scale={[9.5, 0.55, 1]}
+            color="#DDE9FF"
+          />
+          {/* Bandeaux latéraux studio pour sculpter les ailes et les flancs de la 911 */}
+          <Lightformer
+            form="rect"
+            intensity={1.95}
+            position={[5.0, 1.8, 0.6]}
+            rotation={[0, -Math.PI / 2, 0]}
+            scale={[9.5, 0.85, 1]}
+            color="#EEF3FC"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.95}
+            position={[-5.0, 1.8, 0.6]}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={[9.5, 0.85, 1]}
+            color="#E6EEFA"
+          />
+          {/* Léger fill avant haut pour révéler le bouclier et les optiques */}
           <Lightformer
             form="rect"
             intensity={1.35}
-            position={[0, 4.8, -1.4]}
-            rotation={[Math.PI / 2, 0, 0]}
-            scale={[7.5, 0.14, 1]}
-            color="#F5F7FA"
-          />
-          <Lightformer
-            form="rect"
-            intensity={1.1}
-            position={[4.8, 1.4, 0.5]}
-            rotation={[0, -Math.PI / 2, 0]}
-            scale={[8, 0.35, 1]}
-            color="#E5E9F0"
-          />
-          <Lightformer
-            form="rect"
-            intensity={1.1}
-            position={[-4.8, 1.4, 0.5]}
-            rotation={[0, Math.PI / 2, 0]}
-            scale={[8, 0.35, 1]}
-            color="#E5E9F0"
+            position={[0, 2.2, 5.8]}
+            rotation={[0, Math.PI, 0]}
+            scale={[7.5, 0.8, 1]}
+            color="#F4F7FC"
           />
         </group>
       </Environment>
@@ -481,17 +621,23 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const scrollable = Math.max(1, rect.height - window.innerHeight);
-      scrollProgressRef.current = THREE.MathUtils.clamp(
-        -rect.top / scrollable,
-        0,
-        1
-      );
+      const nextP = THREE.MathUtils.clamp(-rect.top / scrollable, 0, 1);
+      scrollProgressRef.current = nextP;
+      applyHeroOverlays(nextP, {
+        step1Ref,
+        step2Ref,
+        step3Ref,
+        bgWordRef,
+        floorGlowRef,
+      });
     };
 
     updateProgress();
+    const rafId = window.requestAnimationFrame(updateProgress);
     window.addEventListener("scroll", updateProgress, { passive: true });
     window.addEventListener("resize", updateProgress, { passive: true });
     return () => {
+      window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", updateProgress);
       window.removeEventListener("resize", updateProgress);
     };
@@ -503,7 +649,7 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
       aria-label="Showroom 3D"
       className="relative h-[300vh] w-full bg-[#0A0A0A] select-none"
     >
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#0A0A0A]">
+      <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#0A0A0A]">
         {/* Halo radial studio central */}
         <div
           aria-hidden="true"
@@ -553,19 +699,31 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
                 alpha: true,
                 powerPreference: "high-performance",
                 toneMapping: THREE.ACESFilmicToneMapping,
-                toneMappingExposure: 1.15,
+                toneMappingExposure: 1.24,
               }}
             >
-              <ambientLight intensity={0.35} />
+              <ambientLight intensity={0.48} />
+              <hemisphereLight args={["#E6EEFA", "#12151C", 0.65]} />
               <directionalLight
-                position={[2.5, 6.5, 4.0]}
-                intensity={1.15}
+                position={[3.2, 7.2, 4.2]}
+                intensity={1.75}
                 color="#FFFFFF"
               />
+              {/* Rim light douce par-dessus pour détacher les courbes de la 911 */}
               <directionalLight
-                position={[-4.5, 3.0, -2.0]}
-                intensity={0.65}
-                color="#E4E9F2"
+                position={[0, 6.8, -5.2]}
+                intensity={1.45}
+                color="#D8E6FF"
+              />
+              <directionalLight
+                position={[-5.2, 3.0, -1.8]}
+                intensity={0.95}
+                color="#DCE6F5"
+              />
+              <directionalLight
+                position={[5.2, 2.6, 1.8]}
+                intensity={0.75}
+                color="#F2F6FF"
               />
               {envLightformers}
               <Suspense fallback={null}>
@@ -585,7 +743,8 @@ export function LandingHero({ onScrollToDemo }: LandingHeroProps) {
         {/* ÉTAPE 1 (0% -> 33% — Profil) */}
         <div
           ref={step1Ref}
-          className=" absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
+          style={{ opacity: 1, pointerEvents: "auto" }}
+          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
         >
           <div className="my-auto max-w-md pb-24 sm:pb-16">
             <h1 className="text-[36px] font-bold uppercase leading-[1.04] tracking-[-0.02em] text-[#F5F5F5] sm:text-[52px] md:text-[60px]">

@@ -93,7 +93,7 @@ export const vehicles: Vehicle[] = [
     sideImage: "/cars/porsche-911-side.webp",
     headlights: { top: "49.1%", leftX: "24.7%", rightX: "74.9%" },
     previewImage: "/cars/porsche-911-front.webp",
-    model3dPath: "/models/m4-hero.glb",
+    model3dPath: "/models/porsche-911.glb",
     colors: ["dolphin", "black", "white", "lapiz", "kings"],
     targetLength: 4.52,
     baseRates: [590, 1100, 1680],

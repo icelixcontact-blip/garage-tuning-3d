@@ -811,6 +811,7 @@ export function StudioScene({
             rotation={[0, 0, 0]}
           >
             <VehicleModel
+              key={vehicle.id}
               vehicle={vehicle}
               paintId={paintId}
               headlightsOn={headlightsOn}
