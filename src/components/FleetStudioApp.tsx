@@ -45,7 +45,8 @@ function getSliderTrackStyle(
 export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
-  const [studioReady, setStudioReady] = useState<boolean>(false);
+  const [prewarmStudio, setPrewarmStudio] = useState<boolean>(false);
+  const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
 
   const totalVehicles = FLEET.length;
 
@@ -90,21 +91,37 @@ export function FleetStudioApp() {
     }
   }, []);
 
-  // Préchargement silencieux du .glb de la voiture sélectionnée 1,5s après l'affichage de l'accueil
+  // Véhicule synchronisé dans le configurateur préchauffé (différé 500ms sur les flèches pour 0 lag)
+  const [studioVehicleIndex, setStudioVehicleIndex] = useState<number>(activeIndex);
   useEffect(() => {
-    if (view !== "carousel" || !activeCar) return;
+    if (view === "studio") {
+      setStudioVehicleIndex(activeIndex);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setStudioVehicleIndex(activeIndex);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, view]);
+  const studioCar = FLEET[studioVehicleIndex] ?? activeCar;
+
+  // Préchargement silencieux du chunk 3D + .glb dès que l'accueil est affiché, puis préchauffage du Canvas en arrière-plan
+  useEffect(() => {
+    if (!activeCar) return;
     const modelPath = activeCar.modelPath;
     const timer = window.setTimeout(() => {
+      import("./studio/StudioScene").catch(() => {});
       import("./studio/VehicleModel")
         .then((mod) => {
           mod.preloadVehicleModel(modelPath);
+          setPrewarmStudio(true);
         })
         .catch(() => {
-          // Ignore silently if offline or cancelled
+          setPrewarmStudio(true);
         });
-    }, 1500);
+    }, 600);
     return () => window.clearTimeout(timer);
-  }, [view, activeCar]);
+  }, [activeCar]);
 
   const stepCarousel = useCallback(
     (delta: number) => {
@@ -122,18 +139,18 @@ export function FleetStudioApp() {
 
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
+    setStudioVehicleIndex(activeIndex);
     setPaintId(activeCar.defaultPaint);
-    setStudioReady(false);
+    setPrewarmStudio(true);
     setView("studio");
-  }, [view, activeCar]);
+  }, [view, activeCar, activeIndex]);
 
   const handleBackToCarousel = useCallback(() => {
-    setStudioReady(false);
     setView("carousel");
   }, []);
 
-  const handleSceneReady = useCallback(() => {
-    setStudioReady(true);
+  const handleSceneReady = useCallback((vehicleId: string) => {
+    setStudioReadyVehicleId(vehicleId);
   }, []);
 
   // Navigation clavier sur le carrousel
@@ -181,6 +198,7 @@ export function FleetStudioApp() {
   const availableSwatches = PAINT_SWATCHES.filter((s) =>
     activeCar.colors.includes(s.id)
   );
+  const studioReady = studioReadyVehicleId === activeCar.id;
 
   const getCircularOffset = (idx: number, baseIdx: number) => {
     if (slotCount <= 1) return 0;
@@ -374,19 +392,6 @@ export function FleetStudioApp() {
                         className="pointer-events-none absolute bottom-[8%] left-[12%] right-[12%] h-[11%] blur-[8px]"
                       />
 
-                      {/* Léger halo lumineux doux au sol devant les phares de la voiture centrale */}
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          opacity: isCenter ? 1 : 0,
-                          transition:
-                            "opacity 350ms cubic-bezier(0.22, 1, 0.36, 1)",
-                          background:
-                            "radial-gradient(ellipse at center, rgba(235,245,255,0.24) 0%, rgba(210,228,255,0.1) 45%, transparent 72%)",
-                        }}
-                        className="pointer-events-none absolute bottom-[2%] left-[10%] right-[10%] h-[14%] blur-[14px]"
-                      />
-
                       {/* Image HD studio : face au centre, biais à droite, biais miroir horizontal à gauche */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -398,6 +403,49 @@ export function FleetStudioApp() {
                         }}
                         className="relative z-10 h-full w-full object-contain"
                       />
+
+                      {/* Animation CSS "welcome light" (400ms) uniquement sur la voiture centrale active */}
+                      {isCenter && (
+                        <div
+                          key={`welcome-${car.id}-${virtualIndex}`}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-20"
+                        >
+                          {/* Phare gauche */}
+                          <div
+                            style={{
+                              top: car.id === "porsche-911" ? "43%" : "47%",
+                              left: car.id === "porsche-911" ? "16%" : "18%",
+                              mixBlendMode: "screen",
+                              background:
+                                "radial-gradient(ellipse at center, rgba(255,255,255,0.95) 0%, rgba(210,234,255,0.65) 28%, rgba(175,212,255,0.22) 56%, transparent 76%)",
+                            }}
+                            className="animate-welcome-headlight absolute h-[14%] w-[18%] blur-[10px]"
+                          />
+
+                          {/* Phare droit */}
+                          <div
+                            style={{
+                              top: car.id === "porsche-911" ? "43%" : "47%",
+                              right: car.id === "porsche-911" ? "16%" : "18%",
+                              mixBlendMode: "screen",
+                              background:
+                                "radial-gradient(ellipse at center, rgba(255,255,255,0.95) 0%, rgba(210,234,255,0.65) 28%, rgba(175,212,255,0.22) 56%, transparent 76%)",
+                            }}
+                            className="animate-welcome-headlight absolute h-[14%] w-[18%] blur-[10px]"
+                          />
+
+                          {/* Reflet lumineux doux au sol devant le pare-chocs */}
+                          <div
+                            style={{
+                              mixBlendMode: "screen",
+                              background:
+                                "radial-gradient(ellipse at center, rgba(230,242,255,0.34) 0%, rgba(195,222,255,0.14) 45%, transparent 74%)",
+                            }}
+                            className="animate-welcome-headlight absolute bottom-[2%] left-[10%] right-[10%] h-[16%] blur-[16px]"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -432,18 +480,29 @@ export function FleetStudioApp() {
         </section>
       )}
 
-      {/* ÉCRAN 2 : CONFIGURATEUR 3D D'ORIGINE MONTÉ AU CLIC SUR "CONFIGURER" */}
+      {/* CANVAS CONFIGURATEUR 3D PRÉCHAUFFÉ EN ARRIÈRE-PLAN (ouverture instantanée au clic sur CONFIGURER) */}
+      {(prewarmStudio || view === "studio") && (
+        <div
+          aria-hidden={view !== "studio"}
+          className={`absolute inset-0 z-10 ${
+            view === "studio"
+              ? "opacity-100 pointer-events-auto visible"
+              : "opacity-0 pointer-events-none invisible"
+          }`}
+        >
+          <StudioScene
+            vehicle={view === "studio" ? activeCar : studioCar}
+            paintId={paintId}
+            headlightsOn={true}
+            active={view === "studio"}
+            onReady={handleSceneReady}
+          />
+        </div>
+      )}
+
+      {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE */}
       {view === "studio" && (
         <>
-          <div className="absolute inset-0 z-10 pointer-events-auto">
-            <StudioScene
-              vehicle={activeCar}
-              paintId={paintId}
-              headlightsOn={true}
-              active={true}
-              onReady={handleSceneReady}
-            />
-          </div>
 
           {/* Voile de transition doux pendant le montage initial du modèle 3D */}
           <div
