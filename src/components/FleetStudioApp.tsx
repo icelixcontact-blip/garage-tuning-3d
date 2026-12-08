@@ -43,6 +43,8 @@ export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
   const [sceneReady, setSceneReady] = useState<boolean>(false);
+  const [revealed, setRevealed] = useState<boolean>(false);
+  const [loadProgress, setLoadProgress] = useState<number>(8);
 
   const totalVehicles = FLEET.length;
 
@@ -108,13 +110,30 @@ export function FleetStudioApp() {
     [view, handleEnterStudio, stepCarousel]
   );
 
+  const handleLoadProgress = useCallback((progress: number, active: boolean) => {
+    setLoadProgress((prev) => {
+      const next = !active && progress >= 100 ? 100 : Math.max(8, Math.min(99, progress));
+      return Math.max(prev, next);
+    });
+  }, []);
+
   const handleSceneReady = useCallback(() => {
+    setLoadProgress(100);
     setSceneReady(true);
   }, []);
 
-  // Navigation clavier sur le showroom 3D
+  // Marge de 200ms après chargement complet pour une révélation sans saccade
   useEffect(() => {
-    if (view !== "carousel") return;
+    if (!sceneReady || revealed) return;
+    const timer = window.setTimeout(() => {
+      setRevealed(true);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [sceneReady, revealed]);
+
+  // Navigation clavier sur le showroom 3D (active une fois la scène révélée)
+  useEffect(() => {
+    if (view !== "carousel" || !revealed) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") stepCarousel(-1);
       if (e.key === "ArrowRight") stepCarousel(1);
@@ -122,7 +141,7 @@ export function FleetStudioApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, stepCarousel, handleEnterStudio]);
+  }, [view, revealed, stepCarousel, handleEnterStudio]);
 
   async function handleWhatsAppRequest() {
     if (sendingWa || !activeCar) return;
@@ -160,20 +179,42 @@ export function FleetStudioApp() {
 
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#020203] text-[#FFFFFF] select-none">
-      {/* Décor garage 2D affiché instantanément (0 ms) derrière le Canvas 3D transparent */}
+      {/* Décor garage 2D affiché immédiatement : assombri et légèrement dézoomé pendant le chargement, puis révélé en 900ms */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={SHOWROOM_BG_IMAGE}
         alt=""
         aria-hidden="true"
         draggable={false}
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center"
+        style={{
+          filter: revealed ? "brightness(1)" : "brightness(0.45)",
+          transform: revealed ? "scale(1)" : "scale(1.04)",
+          transition:
+            "filter 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+        className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center will-change-transform"
       />
 
-      {/* SHOWROOM & STUDIO 3D PERSISTANTS : fondu rapide 300ms dès que les voitures sont prêtes */}
+      {/* Léger éclat d'allumage sur le néon du garage au moment de la révélation */}
       <div
-        className={`absolute inset-0 z-10 pointer-events-auto transition-opacity duration-300 ease-out ${
-          sceneReady ? "opacity-100" : "opacity-0"
+        aria-hidden="true"
+        style={{
+          background:
+            "radial-gradient(ellipse 46% 10% at 50% 22%, rgba(220, 238, 255, 0.22) 0%, rgba(180, 215, 255, 0.06) 45%, transparent 75%)",
+          opacity: revealed ? 1 : 0,
+          transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+        className="pointer-events-none fixed inset-0 z-[5]"
+      />
+
+      {/* SHOWROOM & STUDIO 3D PERSISTANTS : fondu fluide synchronisé avec la révélation */}
+      <div
+        style={{
+          opacity: revealed ? 1 : 0,
+          transition: "opacity 900ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+        className={`absolute inset-0 z-10 ${
+          revealed ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
         <StudioScene
@@ -181,9 +222,35 @@ export function FleetStudioApp() {
           virtualIndex={virtualIndex}
           view={view}
           paintId={paintId}
+          revealed={revealed}
           onSelectOffset={handleSelectOffset}
+          onProgress={handleLoadProgress}
           onReady={handleSceneReady}
         />
+      </div>
+
+      {/* Mise en scène d'attente dans le garage pendant le chargement des .glb (disparaît en 300ms) */}
+      <div
+        aria-hidden={revealed}
+        className={`pointer-events-none fixed inset-0 z-30 flex flex-col items-center justify-center gap-4 px-6 transition-opacity duration-300 ease-out ${
+          revealed ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <p className="text-center text-[11px] font-light uppercase tracking-[0.32em] text-[#FFFFFF]/85 sm:text-[13px]">
+          {locale === "fr"
+            ? "PRÉPARATION DE VOS BOLIDES..."
+            : "PREPARING YOUR VEHICLES..."}
+        </p>
+        <div className="relative h-[1.5px] w-[min(240px,62vw)] overflow-hidden rounded-full bg-white/15">
+          <div
+            style={{
+              width: `${Math.round(loadProgress)}%`,
+              boxShadow:
+                "0 0 10px rgba(255,255,255,0.9), 0 0 22px rgba(190,225,255,0.65)",
+            }}
+            className="h-full rounded-full bg-[#FFFFFF] transition-[width] duration-300 ease-out"
+          />
+        </div>
       </div>
 
       {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
@@ -236,10 +303,15 @@ export function FleetStudioApp() {
         </div>
       </header>
 
-      {/* OVERLAY SHOWROOM 3D (vue carrousel) */}
+      {/* OVERLAY SHOWROOM 3D (vue carrousel — masqué pendant le chargement, révélé après le fondu) */}
       {view === "carousel" && (
         <section
           aria-label={t.chooseVehicle}
+          aria-hidden={!revealed}
+          style={{
+            opacity: revealed ? 1 : 0,
+            transition: "opacity 700ms cubic-bezier(0.22, 1, 0.36, 1) 180ms",
+          }}
           className="pointer-events-none relative z-20 flex h-full w-full flex-col justify-between pb-9 pt-20 sm:pt-22"
         >
           {/* Dégradé noir subtil tout en bas pour garder le nom et le bouton CONFIGURER lisibles */}
@@ -261,7 +333,7 @@ export function FleetStudioApp() {
               type="button"
               aria-label={t.prevVehicle}
               onClick={() => stepCarousel(-1)}
-              className="pointer-events-auto absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+              className={`${revealed ? "pointer-events-auto" : "pointer-events-none"} absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10`}
             >
               <ChevronLeft className="h-7 w-7 stroke-[1.35]" />
             </button>
@@ -273,7 +345,7 @@ export function FleetStudioApp() {
               type="button"
               aria-label={t.nextVehicle}
               onClick={() => stepCarousel(1)}
-              className="pointer-events-auto absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+              className={`${revealed ? "pointer-events-auto" : "pointer-events-none"} absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#A1A1AA] transition-colors duration-150 hover:text-[#FFFFFF] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10`}
             >
               <ChevronRight className="h-7 w-7 stroke-[1.35]" />
             </button>
@@ -298,7 +370,7 @@ export function FleetStudioApp() {
             <button
               type="button"
               onClick={handleEnterStudio}
-              className="pointer-events-auto h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#020203] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              className={`${revealed ? "pointer-events-auto" : "pointer-events-none"} h-10 rounded-[8px] bg-[#FFFFFF] px-7 text-[11px] font-medium tracking-[0.22em] text-[#020203] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60`}
             >
               {t.configure}
             </button>

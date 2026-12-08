@@ -6,6 +6,7 @@ import {
   Environment,
   Lightformer,
   OrbitControls,
+  useProgress,
 } from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
@@ -15,6 +16,7 @@ import { FleetVehicle, PaintKey } from "@/lib/fleet";
 import { VehicleModel, preloadVehicleModel } from "./VehicleModel";
 
 // Caméra basse alignée sur la perspective du sol béton de /cars/showroom-bg.jpg
+export const SHOWROOM_CAM_INTRO_POS: [number, number, number] = [0, 1.08, 9.15];
 export const SHOWROOM_CAM_POS: [number, number, number] = [0, 1.05, 8.6];
 export const SHOWROOM_CAM_TARGET: [number, number, number] = [0, 0.78, 0];
 export const SHOWROOM_CAM_FOV = 28;
@@ -489,17 +491,93 @@ function ShowroomVehicleSlot({
 }
 
 /**
+ * Relaye la progression réelle du chargement des .glb via useProgress (@react-three/drei)
+ * vers FleetStudioApp sans alourdir le bundle principal.
+ */
+function LoadProgressBridge({
+  onProgress,
+}: {
+  onProgress?: (progress: number, active: boolean) => void;
+}) {
+  const { progress, active } = useProgress();
+
+  useEffect(() => {
+    onProgress?.(progress, active);
+  }, [progress, active, onProgress]);
+
+  return null;
+}
+
+/**
+ * Monte en douceur l'intensité lumineuse 3D au moment de la révélation du garage.
+ */
+function DynamicShowroomLights({ revealed }: { revealed: boolean }) {
+  const ambientRef = useRef<THREE.AmbientLight>(null);
+  const hemiRef = useRef<THREE.HemisphereLight>(null);
+  const topDirRef = useRef<THREE.DirectionalLight>(null);
+  const frontDirRef = useRef<THREE.DirectionalLight>(null);
+  const powerRef = useRef(revealed ? 1 : 0.3);
+
+  useFrame((_, delta) => {
+    const t = 1 - Math.exp(-3.2 * delta);
+    powerRef.current = THREE.MathUtils.lerp(powerRef.current, revealed ? 1 : 0.3, t);
+    const p = powerRef.current;
+
+    if (ambientRef.current) ambientRef.current.intensity = 0.34 * p;
+    if (hemiRef.current) hemiRef.current.intensity = 0.36 * p;
+    if (topDirRef.current) topDirRef.current.intensity = 0.55 * p;
+    if (frontDirRef.current) frontDirRef.current.intensity = 0.45 * p;
+  });
+
+  return (
+    <>
+      <ambientLight ref={ambientRef} intensity={0.1} />
+      <hemisphereLight ref={hemiRef} args={["#DCE5F2", "#14161C", 0.11]} />
+      <directionalLight
+        ref={topDirRef}
+        castShadow
+        position={[0, 9.0, 0.4]}
+        intensity={0.18}
+        color="#FFFFFF"
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-near={1}
+        shadow-camera-far={16}
+        shadow-camera-left={-6.5}
+        shadow-camera-right={6.5}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-5}
+        shadow-bias={-0.0004}
+      />
+      <directionalLight
+        ref={frontDirRef}
+        position={[0, 1.8, 7.5]}
+        intensity={0.14}
+        color="#EEF4FF"
+      />
+    </>
+  );
+}
+
+/**
  * Caméra persistante :
  * - En mode "carousel" : vue basse alignée sur /cars/showroom-bg.jpg
  * - En mode "studio" : avance et pivote en 3/4 autour de la voiture centrale + OrbitControls
  */
-function ShowroomCameraRig({ view }: { view: "carousel" | "studio" }) {
+function ShowroomCameraRig({
+  view,
+  revealed,
+}: {
+  view: "carousel" | "studio";
+  revealed: boolean;
+}) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const { camera, size } = useThree();
   const isDesktop = size.width >= 900;
   const transitioningRef = useRef(false);
   const initializedRef = useRef(false);
 
+  const introPos = useMemo(() => new THREE.Vector3(...SHOWROOM_CAM_INTRO_POS), []);
   const showroomPos = useMemo(() => new THREE.Vector3(...SHOWROOM_CAM_POS), []);
   const showroomTarget = useMemo(() => new THREE.Vector3(...SHOWROOM_CAM_TARGET), []);
   const studioPos = useRef(
@@ -519,7 +597,7 @@ function ShowroomCameraRig({ view }: { view: "carousel" | "studio" }) {
   useEffect(() => {
     if (!initializedRef.current) {
       initializedRef.current = true;
-      camera.position.copy(showroomPos);
+      camera.position.copy(revealed ? showroomPos : introPos);
       camera.lookAt(showroomTarget);
       if (controlsRef.current) {
         controlsRef.current.target.copy(showroomTarget);
@@ -528,14 +606,14 @@ function ShowroomCameraRig({ view }: { view: "carousel" | "studio" }) {
       return;
     }
     transitioningRef.current = true;
-  }, [view, camera, showroomPos, showroomTarget]);
+  }, [view, revealed, camera, introPos, showroomPos, showroomTarget]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
-    const t = 1 - Math.exp(-4.2 * delta);
+    const t = 1 - Math.exp(-(revealed ? 3.4 : 4.2) * delta);
 
     if (view === "carousel") {
-      camera.position.lerp(showroomPos, t);
+      camera.position.lerp(revealed ? showroomPos : introPos, t);
       if (controls) {
         controls.target.lerp(showroomTarget, t);
         controls.update();
@@ -586,7 +664,9 @@ export interface StudioSceneProps {
   virtualIndex: number;
   view: "carousel" | "studio";
   paintId: PaintKey;
+  revealed: boolean;
   onSelectOffset: (offset: number) => void;
+  onProgress?: (progress: number, active: boolean) => void;
   onReady?: () => void;
 }
 
@@ -595,10 +675,13 @@ export function StudioScene({
   virtualIndex,
   view,
   paintId,
+  revealed,
   onSelectOffset,
+  onProgress,
   onReady,
 }: StudioSceneProps) {
   const readyFiredRef = useRef(false);
+  const readySlotsCountRef = useRef(0);
   const shadowTex = useMemo(() => createContactShadowTexture(), []);
 
   useEffect(() => {
@@ -618,8 +701,10 @@ export function StudioScene({
     };
   }, [shadowTex]);
 
+  const requiredSlots = Math.min(3, Math.max(1, slots.length));
   const handleAnyReady = () => {
-    if (readyFiredRef.current) return;
+    readySlotsCountRef.current += 1;
+    if (readyFiredRef.current || readySlotsCountRef.current < requiredSlots) return;
     readyFiredRef.current = true;
     requestAnimationFrame(() => {
       onReady?.();
@@ -631,7 +716,7 @@ export function StudioScene({
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: SHOWROOM_CAM_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
+        camera={{ position: SHOWROOM_CAM_INTRO_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
         gl={{
           alpha: true,
           antialias: true,
@@ -644,33 +729,8 @@ export function StudioScene({
           camera.lookAt(...SHOWROOM_CAM_TARGET);
         }}
       >
-        {/* Lumière douce sans pointLight ni spotLight pour zéro tache ronde sur les pare-brises */}
-        <ambientLight intensity={0.34} />
-        <hemisphereLight args={["#DCE5F2", "#14161C", 0.36]} />
-
-        {/* DirectionalLight strictement zénithal pour projeter l'ombre au sol sans reflet boule sur les vitres */}
-        <directionalLight
-          castShadow
-          position={[0, 9.0, 0.4]}
-          intensity={0.55}
-          color="#FFFFFF"
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
-          shadow-camera-near={1}
-          shadow-camera-far={16}
-          shadow-camera-left={-6.5}
-          shadow-camera-right={6.5}
-          shadow-camera-top={5}
-          shadow-camera-bottom={-5}
-          shadow-bias={-0.0004}
-        />
-
-        {/* Très légère lumière directionnelle frontale douce pour révéler calandre, prises d'air et nervures du capot */}
-        <directionalLight
-          position={[0, 1.8, 7.5]}
-          intensity={0.45}
-          color="#EEF4FF"
-        />
+        <LoadProgressBridge onProgress={onProgress} />
+        <DynamicShowroomLights revealed={revealed} />
 
         <ShowroomEnvironment />
 
@@ -698,7 +758,7 @@ export function StudioScene({
         {/* Sol invisible captant uniquement les ombres sous les pneus */}
         <ShadowCatcherFloor />
 
-        <ShowroomCameraRig view={view} />
+        <ShowroomCameraRig view={view} revealed={revealed} />
 
         <EffectComposer multisampling={0}>
           <Bloom intensity={0.6} luminanceThreshold={1.0} mipmapBlur />
