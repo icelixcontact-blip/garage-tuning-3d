@@ -22,6 +22,8 @@ export interface Vehicle {
   specs: string;
   specsEn?: string;
   basePrice: number;
+  frontImage: string;
+  sideImage: string;
   previewImage: string;
   model3dPath: string;
   colors: PaintKey[];
@@ -34,7 +36,7 @@ export const SHOWROOM_BG_IMAGE = "/cars/showroom-bg.jpg";
 
 /**
  * Pour ajouter un véhicule au showroom :
- * 1. Ajoutez son image de face détourée dans `/public/cars/`
+ * 1. Ajoutez ses images de face et de biais (.webp) dans `/public/cars/`
  * 2. Ajoutez un objet dans le tableau `vehicles` ci-dessous.
  * Le carrousel boucle automatiquement (modulo) quelle que soit la taille du tableau.
  */
@@ -46,7 +48,9 @@ export const vehicles: Vehicle[] = [
     specs: "333 ch · 4Motion",
     specsEn: "333 hp · 4Motion",
     basePrice: 290,
-    previewImage: "/cars/golf-8-r.png",
+    frontImage: "/cars/golf-8-r-front.webp",
+    sideImage: "/cars/golf-8-r-side.webp",
+    previewImage: "/cars/golf-8-r-front.webp",
     model3dPath: "/models/golf-8-r.glb",
     colors: ["lapiz", "black", "white", "dolphin", "kings"],
     targetLength: 4.35,
@@ -60,12 +64,30 @@ export const vehicles: Vehicle[] = [
     specs: "510 ch · M xDrive",
     specsEn: "510 hp · M xDrive",
     basePrice: 490,
-    previewImage: "/cars/bmw-m4.png",
+    frontImage: "/cars/m4-competition-front.webp",
+    sideImage: "/cars/m4-competition-side.webp",
+    previewImage: "/cars/m4-competition-front.webp",
     model3dPath: "/models/m4-hero.glb",
     colors: ["dolphin", "black", "white", "lapiz", "kings"],
     targetLength: 4.68,
     baseRates: [490, 920, 1390],
     mileageSupplements: [0, 120, 340],
+  },
+  {
+    id: "porsche-911",
+    brand: "Porsche",
+    model: "911 Carrera S",
+    specs: "450 ch · Propulsion",
+    specsEn: "450 hp · RWD",
+    basePrice: 590,
+    frontImage: "/cars/porsche-911-front.webp",
+    sideImage: "/cars/porsche-911-side.webp",
+    previewImage: "/cars/porsche-911-front.webp",
+    model3dPath: "/models/m4-hero.glb",
+    colors: ["dolphin", "black", "white", "lapiz", "kings"],
+    targetLength: 4.52,
+    baseRates: [590, 1100, 1680],
+    mileageSupplements: [0, 140, 390],
   },
 ];
 

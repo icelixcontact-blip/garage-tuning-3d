@@ -19,6 +19,8 @@ export interface FleetVehicle {
   specFr: string;
   specEn: string;
   basePrice: number;
+  frontImage: string;
+  sideImage: string;
   previewImage: string;
   modelPath: string;
   defaultPaint: PaintKey;
@@ -47,6 +49,8 @@ function toFleetVehicle(v: Vehicle): FleetVehicle {
     specFr: v.specs,
     specEn: v.specsEn ?? v.specs,
     basePrice: v.basePrice,
+    frontImage: v.frontImage,
+    sideImage: v.sideImage,
     previewImage: v.previewImage,
     modelPath: v.model3dPath,
     defaultPaint: v.colors[0] ?? "black",
