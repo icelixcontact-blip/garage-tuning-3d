@@ -135,6 +135,21 @@ function isCarPaintMesh(mesh: THREE.Mesh): boolean {
   );
 }
 
+function isWindowMesh(mesh: THREE.Mesh): boolean {
+  const meshName = mesh.name.toLowerCase();
+  const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+  const matName = (mat?.name || "").toLowerCase();
+  return (
+    matName === "windows" ||
+    matName === "d_glass" ||
+    matName === "material_699" ||
+    meshName.includes("_windows_") ||
+    meshName.includes("_d_glass_") ||
+    meshName.includes("windshield") ||
+    (meshName.includes("window") && !meshName.includes("switch"))
+  );
+}
+
 /**
  * Sol invisible captant uniquement les ombres portées sous les pneus
  * (laisse apparaître le vrai sol béton de /cars/showroom-bg.jpg).
@@ -159,21 +174,39 @@ function ShadowCatcherFloor() {
  */
 function ShowroomEnvironment() {
   return (
-    <Environment resolution={128} frames={1}>
+    <Environment resolution={512} frames={1}>
       <group>
         <mesh scale={30}>
-          <sphereGeometry args={[1, 20, 14]} />
+          <sphereGeometry args={[1, 24, 16]} />
           <meshBasicMaterial color="#0b0c10" side={THREE.BackSide} />
         </mesh>
 
-        {/* Unique grande barre néon horizontale au plafond (reflet net sur pare-brise et capot) */}
+        {/* Grand néon LED horizontal légèrement devant et au-dessus : ligne blanche nette sur pare-brise et capot */}
         <Lightformer
           form="rect"
-          intensity={3.0}
-          position={[0, 4.8, 1.2]}
-          rotation={[Math.PI / 2, 0, 0]}
-          scale={[13, 0.22, 1]}
-          color="#FFFFFF"
+          intensity={6}
+          color="#ffffff"
+          scale={[12, 0.35, 1]}
+          position={[0, 4.2, 2.5]}
+          rotation={[Math.PI / 2.6, 0, 0]}
+        />
+
+        {/* Deux Lightformers doux sur les côtés pour faire ressortir les arêtes des ailes et les rétroviseurs */}
+        <Lightformer
+          form="rect"
+          intensity={1.5}
+          color="#e8f0ff"
+          scale={[9, 0.45, 1]}
+          position={[-7.0, 2.2, 1.0]}
+          rotation={[0, Math.PI / 2, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.5}
+          color="#e8f0ff"
+          scale={[9, 0.45, 1]}
+          position={[7.0, 2.2, 1.0]}
+          rotation={[0, -Math.PI / 2, 0]}
         />
       </group>
     </Environment>
@@ -319,13 +352,22 @@ function ShowroomVehicleSlot({
             return;
           }
 
-          // Vernis automobile sur la carrosserie
+          // Vernis automobile brillant sur la carrosserie
           if (m instanceof THREE.MeshPhysicalMaterial && isCarPaintMesh(obj)) {
             m.clearcoat = 1.0;
-            m.clearcoatRoughness = 0.08;
-            m.envMapIntensity = isCenter ? 1.55 : 0.65;
+            m.clearcoatRoughness = 0.05;
+            m.roughness = 0.18;
+            m.metalness = 0.6;
+            m.envMapIntensity = isCenter ? 2.0 : 0.9;
             m.needsUpdate = true;
             foundBody.push(m);
+          }
+
+          // Vitres / pare-brise : reflets nets du néon
+          if (isWindowMesh(obj)) {
+            m.roughness = 0.05;
+            m.envMapIntensity = 2.5;
+            m.needsUpdate = true;
           }
 
           if (isHeadlightDrlMesh(obj)) {
@@ -390,8 +432,12 @@ function ShowroomVehicleSlot({
       mat.color.copy(COLOR_DRL_OFF).lerp(COLOR_DRL_ON, p);
     }
 
-    const targetEnvIntensity = isCenter ? 1.55 : 0.6;
+    const targetEnvIntensity = isCenter ? 2.0 : 0.9;
     for (const bodyMat of bodyMatsRef.current) {
+      bodyMat.clearcoat = 1.0;
+      bodyMat.clearcoatRoughness = 0.05;
+      bodyMat.roughness = 0.18;
+      bodyMat.metalness = 0.6;
       bodyMat.envMapIntensity = THREE.MathUtils.lerp(
         bodyMat.envMapIntensity,
         targetEnvIntensity,
@@ -584,7 +630,7 @@ export function StudioScene({
     <div className="h-full w-full touch-none bg-transparent">
       <Canvas
         shadows
-        dpr={[1, 1.5]}
+        dpr={[1, 2]}
         camera={{ position: SHOWROOM_CAM_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
         gl={{
           alpha: true,
@@ -617,6 +663,13 @@ export function StudioScene({
           shadow-camera-top={5}
           shadow-camera-bottom={-5}
           shadow-bias={-0.0004}
+        />
+
+        {/* Très légère lumière directionnelle frontale douce pour révéler calandre, prises d'air et nervures du capot */}
+        <directionalLight
+          position={[0, 1.8, 7.5]}
+          intensity={0.45}
+          color="#EEF4FF"
         />
 
         <ShowroomEnvironment />
