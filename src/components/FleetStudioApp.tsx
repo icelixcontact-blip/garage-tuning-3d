@@ -404,45 +404,57 @@ export function FleetStudioApp() {
                         className="relative z-10 h-full w-full object-contain"
                       />
 
-                      {/* Animation CSS "welcome light" (400ms) uniquement sur la voiture centrale active */}
+                      {/* Animation CSS "welcome light" (délai 200ms) calée exactement sur les optiques de chaque modèle */}
                       {isCenter && (
                         <div
-                          key={`welcome-${car.id}-${virtualIndex}`}
+                          key={activeCar.id}
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 z-20"
                         >
-                          {/* Phare gauche */}
+                          {/* Phare gauche : cœur blanc vif + halo bleu/blanc */}
                           <div
                             style={{
-                              top: car.id === "porsche-911" ? "43%" : "47%",
-                              left: car.id === "porsche-911" ? "16%" : "18%",
-                              mixBlendMode: "screen",
-                              background:
-                                "radial-gradient(ellipse at center, rgba(255,255,255,0.95) 0%, rgba(210,234,255,0.65) 28%, rgba(175,212,255,0.22) 56%, transparent 76%)",
+                              top: car.headlights.top,
+                              left: car.headlights.leftX,
                             }}
-                            className="animate-welcome-headlight absolute h-[14%] w-[18%] blur-[10px]"
-                          />
+                            className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
+                          >
+                            <div
+                              style={{
+                                mixBlendMode: "screen",
+                                background:
+                                  "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
+                              }}
+                              className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
+                            />
+                          </div>
 
-                          {/* Phare droit */}
+                          {/* Phare droit : cœur blanc vif + halo bleu/blanc */}
                           <div
                             style={{
-                              top: car.id === "porsche-911" ? "43%" : "47%",
-                              right: car.id === "porsche-911" ? "16%" : "18%",
-                              mixBlendMode: "screen",
-                              background:
-                                "radial-gradient(ellipse at center, rgba(255,255,255,0.95) 0%, rgba(210,234,255,0.65) 28%, rgba(175,212,255,0.22) 56%, transparent 76%)",
+                              top: car.headlights.top,
+                              left: car.headlights.rightX,
                             }}
-                            className="animate-welcome-headlight absolute h-[14%] w-[18%] blur-[10px]"
-                          />
+                            className="absolute h-[16%] w-[20%] -translate-x-1/2 -translate-y-1/2"
+                          >
+                            <div
+                              style={{
+                                mixBlendMode: "screen",
+                                background:
+                                  "radial-gradient(ellipse at center, rgba(255,255,255,1) 0%, rgba(225,242,255,0.88) 22%, rgba(165,210,255,0.42) 48%, transparent 76%)",
+                              }}
+                              className="animate-welcome-headlight h-full w-full rounded-full blur-[9px]"
+                            />
+                          </div>
 
-                          {/* Reflet lumineux doux au sol devant le pare-chocs */}
+                          {/* Faisceau / reflet lumineux léger au sol devant le pare-chocs */}
                           <div
                             style={{
                               mixBlendMode: "screen",
                               background:
-                                "radial-gradient(ellipse at center, rgba(230,242,255,0.34) 0%, rgba(195,222,255,0.14) 45%, transparent 74%)",
+                                "radial-gradient(ellipse at center, rgba(235,246,255,0.42) 0%, rgba(185,218,255,0.18) 44%, transparent 74%)",
                             }}
-                            className="animate-welcome-headlight absolute bottom-[2%] left-[10%] right-[10%] h-[16%] blur-[16px]"
+                            className="animate-welcome-headlight absolute bottom-[1%] left-[9%] right-[9%] h-[17%] blur-[16px]"
                           />
                         </div>
                       )}

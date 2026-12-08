@@ -15,6 +15,12 @@ export const PAINT_SWATCHES: PaintSwatch[] = [
   { id: "kings", hex: "#941922", metalness: 0.48, roughness: 0.18 },
 ];
 
+export interface HeadlightCoords {
+  top: string;
+  leftX: string;
+  rightX: string;
+}
+
 export interface Vehicle {
   id: string;
   brand: string;
@@ -24,6 +30,7 @@ export interface Vehicle {
   basePrice: number;
   frontImage: string;
   sideImage: string;
+  headlights: HeadlightCoords;
   previewImage: string;
   model3dPath: string;
   colors: PaintKey[];
@@ -50,6 +57,7 @@ export const vehicles: Vehicle[] = [
     basePrice: 290,
     frontImage: "/cars/golf-8-r-front.webp",
     sideImage: "/cars/golf-8-r-side.webp",
+    headlights: { top: "54.7%", leftX: "27.8%", rightX: "72.3%" },
     previewImage: "/cars/golf-8-r-front.webp",
     model3dPath: "/models/golf-8-r.glb",
     colors: ["lapiz", "black", "white", "dolphin", "kings"],
@@ -66,6 +74,7 @@ export const vehicles: Vehicle[] = [
     basePrice: 490,
     frontImage: "/cars/m4-competition-front.webp",
     sideImage: "/cars/m4-competition-side.webp",
+    headlights: { top: "54.2%", leftX: "26.1%", rightX: "73.8%" },
     previewImage: "/cars/m4-competition-front.webp",
     model3dPath: "/models/m4-hero.glb",
     colors: ["dolphin", "black", "white", "lapiz", "kings"],
@@ -82,6 +91,7 @@ export const vehicles: Vehicle[] = [
     basePrice: 590,
     frontImage: "/cars/porsche-911-front.webp",
     sideImage: "/cars/porsche-911-side.webp",
+    headlights: { top: "49.1%", leftX: "24.7%", rightX: "74.9%" },
     previewImage: "/cars/porsche-911-front.webp",
     model3dPath: "/models/m4-hero.glb",
     colors: ["dolphin", "black", "white", "lapiz", "kings"],

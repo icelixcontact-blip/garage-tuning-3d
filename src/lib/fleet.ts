@@ -1,6 +1,7 @@
 import { COPY, Locale } from "./i18n";
 import {
   DEFAULT_VEHICLE_INDEX,
+  HeadlightCoords,
   PAINT_SWATCHES,
   PaintKey,
   PaintSwatch,
@@ -10,7 +11,7 @@ import {
 } from "@/data/vehicles";
 
 export { PAINT_SWATCHES, SHOWROOM_BG_IMAGE, vehicles };
-export type { PaintKey, PaintSwatch, Vehicle };
+export type { HeadlightCoords, PaintKey, PaintSwatch, Vehicle };
 
 export interface FleetVehicle {
   id: string;
@@ -21,6 +22,7 @@ export interface FleetVehicle {
   basePrice: number;
   frontImage: string;
   sideImage: string;
+  headlights: HeadlightCoords;
   previewImage: string;
   modelPath: string;
   defaultPaint: PaintKey;
@@ -51,6 +53,7 @@ function toFleetVehicle(v: Vehicle): FleetVehicle {
     basePrice: v.basePrice,
     frontImage: v.frontImage,
     sideImage: v.sideImage,
+    headlights: v.headlights,
     previewImage: v.previewImage,
     modelPath: v.model3dPath,
     defaultPaint: v.colors[0] ?? "black",
