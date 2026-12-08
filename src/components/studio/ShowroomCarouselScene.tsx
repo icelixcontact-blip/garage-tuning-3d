@@ -137,18 +137,37 @@ function isCarPaintMesh(mesh: THREE.Mesh): boolean {
   );
 }
 
-function isWindowMesh(mesh: THREE.Mesh): boolean {
+function isRoofOrGlossDarkMesh(mesh: THREE.Mesh): boolean {
   const meshName = mesh.name.toLowerCase();
   const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
   const matName = (mat?.name || "").toLowerCase();
   return (
-    matName === "windows" ||
-    matName === "d_glass" ||
-    matName === "material_699" ||
-    meshName.includes("_windows_") ||
-    meshName.includes("_d_glass_") ||
+    meshName.includes("roof") ||
+    meshName.includes("toit") ||
+    matName.includes("roof") ||
+    matName.includes("toit") ||
+    matName.includes("carbon") ||
+    meshName.includes("carbon")
+  );
+}
+
+function isWindowOrGlassMesh(mesh: THREE.Mesh): boolean {
+  const meshName = mesh.name.toLowerCase();
+  const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+  if (!mat) return false;
+  const matName = (mat.name || "").toLowerCase();
+  if (meshName.includes("switch")) return false;
+  return (
+    meshName.includes("glass") ||
+    meshName.includes("window") ||
     meshName.includes("windshield") ||
-    (meshName.includes("window") && !meshName.includes("switch"))
+    meshName.includes("vitre") ||
+    matName.includes("glass") ||
+    matName.includes("window") ||
+    matName.includes("windshield") ||
+    matName.includes("vitre") ||
+    matName === "material_699" ||
+    mat.transparent === true
   );
 }
 
@@ -183,7 +202,7 @@ function ShowroomEnvironment() {
           <meshBasicMaterial color="#0b0c10" side={THREE.BackSide} />
         </mesh>
 
-        {/* Grand néon LED horizontal légèrement devant et au-dessus : ligne blanche nette sur pare-brise et capot */}
+        {/* Barre avant pour le capot */}
         <Lightformer
           form="rect"
           intensity={6}
@@ -191,6 +210,26 @@ function ShowroomEnvironment() {
           scale={[12, 0.35, 1]}
           position={[0, 4.2, 2.5]}
           rotation={[Math.PI / 2.6, 0, 0]}
+        />
+
+        {/* Barre large au-dessus / légèrement en avant du pare-brise */}
+        <Lightformer
+          form="rect"
+          intensity={8}
+          color="#ffffff"
+          scale={[14, 0.5, 1]}
+          position={[0, 3.8, 0.8]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+
+        {/* Deuxième barre plus en arrière au-dessus du toit */}
+        <Lightformer
+          form="rect"
+          intensity={6}
+          color="#ffffff"
+          scale={[14, 0.8, 1]}
+          position={[0, 4.2, -2.2]}
+          rotation={[Math.PI / 2, 0, 0]}
         />
 
         {/* Deux Lightformers doux sur les côtés pour faire ressortir les arêtes des ailes et les rétroviseurs */}
@@ -354,22 +393,56 @@ function ShowroomVehicleSlot({
             return;
           }
 
-          // Vernis automobile brillant sur la carrosserie
-          if (m instanceof THREE.MeshPhysicalMaterial && isCarPaintMesh(obj)) {
-            m.clearcoat = 1.0;
-            m.clearcoatRoughness = 0.05;
-            m.roughness = 0.18;
-            m.metalness = 0.6;
-            m.envMapIntensity = isCenter ? 2.0 : 0.9;
-            m.needsUpdate = true;
-            foundBody.push(m);
+          // Vernis automobile brillant sur la carrosserie et les toits sombres
+          if (isCarPaintMesh(obj) || isRoofOrGlossDarkMesh(obj)) {
+            if (m instanceof THREE.MeshPhysicalMaterial) {
+              m.clearcoat = 1.0;
+              m.clearcoatRoughness = 0.05;
+              m.roughness = 0.12;
+              m.metalness = 0.6;
+              m.envMapIntensity = isCenter ? 2.2 : 1.25;
+              m.needsUpdate = true;
+              foundBody.push(m);
+            } else {
+              const glossy = new THREE.MeshPhysicalMaterial({
+                color: m.color ? m.color.clone() : new THREE.Color("#0D0E11"),
+                map: m.map ?? null,
+                normalMap: m.normalMap ?? null,
+                roughness: 0.12,
+                metalness: 0.6,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.05,
+                envMapIntensity: isCenter ? 2.2 : 1.25,
+              });
+              glossy.name = m.name;
+              obj.material = glossy;
+              foundBody.push(glossy);
+            }
           }
 
-          // Vitres / pare-brise : reflets nets du néon
-          if (isWindowMesh(obj)) {
-            m.roughness = 0.05;
-            m.envMapIntensity = 2.5;
-            m.needsUpdate = true;
+          // Vitres / pare-brise : vrai verre brillant reflétant nettement les néons
+          if (!isHeadlightDrlMesh(obj) && isWindowOrGlassMesh(obj)) {
+            if (m instanceof THREE.MeshPhysicalMaterial) {
+              m.roughness = 0.04;
+              m.metalness = 0.15;
+              m.clearcoat = 1.0;
+              m.clearcoatRoughness = 0.02;
+              m.envMapIntensity = 3.5;
+              m.needsUpdate = true;
+            } else {
+              const glassMat = new THREE.MeshPhysicalMaterial({
+                color: m.color ? m.color.clone() : new THREE.Color("#06070A"),
+                transparent: m.transparent,
+                opacity: m.opacity,
+                roughness: 0.04,
+                metalness: 0.15,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.02,
+                envMapIntensity: 3.5,
+              });
+              glassMat.name = m.name;
+              obj.material = glassMat;
+            }
           }
 
           if (isHeadlightDrlMesh(obj)) {
@@ -434,11 +507,11 @@ function ShowroomVehicleSlot({
       mat.color.copy(COLOR_DRL_OFF).lerp(COLOR_DRL_ON, p);
     }
 
-    const targetEnvIntensity = isCenter ? 2.0 : 0.9;
+    const targetEnvIntensity = isCenter ? 2.2 : 1.25;
     for (const bodyMat of bodyMatsRef.current) {
       bodyMat.clearcoat = 1.0;
       bodyMat.clearcoatRoughness = 0.05;
-      bodyMat.roughness = 0.18;
+      bodyMat.roughness = 0.12;
       bodyMat.metalness = 0.6;
       bodyMat.envMapIntensity = THREE.MathUtils.lerp(
         bodyMat.envMapIntensity,
