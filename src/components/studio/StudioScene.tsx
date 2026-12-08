@@ -33,7 +33,7 @@ const CENTER_CAR_Z = 0.4;
 const SIDE_CAR_X = 3.4;
 const SIDE_CAR_Z = -0.8;
 
-const COLOR_DRL_ON = new THREE.Color("#FFFFFF");
+const COLOR_DRL_ON = new THREE.Color("#e8f4ff");
 const COLOR_DRL_OFF = new THREE.Color("#141518");
 
 function getCircularOffset(idx: number, baseIdx: number, count: number): number {
@@ -227,20 +227,40 @@ function isHeadlightDrlMesh(mesh: THREE.Mesh): boolean {
   if (!mat) return false;
   const matName = (mat.name || "").toLowerCase();
 
+  // Golf 8 R : optiques avant + DRL + fine barre LED de la calandre
   const isGolfFrontLight =
     meshName.includes("ext_lights_glow") ||
     meshName.includes("ext_lights_steeringwheel_grip") ||
     meshName.includes("ext_lights_chrome_squares") ||
+    meshName.includes("grill_r_blue_accent_line") ||
     (meshName.includes("ext_lights") &&
-      (matName === "glow" || matName === "light" || matName === "blue"));
+      (matName === "glow" ||
+        matName === "light" ||
+        matName === "blue" ||
+        matName === "chrome_reflector_squ"));
 
+  // BMW M4 : DRL laser (Material_161) + optiques avant (701, 708, 696, 716)
   const isM4FrontLight =
     (meshName.startsWith("headlight") || meshName.startsWith("glsslight")) &&
-    (matName === "material_701" ||
+    (matName === "material_161" ||
+      matName === "material_701" ||
       matName === "material_716" ||
-      matName === "material_708");
+      matName === "material_708" ||
+      matName === "material_696");
 
   return isGolfFrontLight || isM4FrontLight;
+}
+
+function isCarPaintMesh(mesh: THREE.Mesh): boolean {
+  const meshName = mesh.name.toLowerCase();
+  const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+  const matName = (mat?.name || "").toLowerCase();
+  return (
+    matName === "carpaint" ||
+    matName === "material_692" ||
+    meshName.includes("_carpaint_") ||
+    meshName.includes("#692_")
+  );
 }
 
 /**
@@ -299,14 +319,32 @@ function ShowroomEnvironment() {
           <meshBasicMaterial color="#020203" side={THREE.BackSide} />
         </mesh>
 
-        {/* Unique grande barre néon blanche au plafond */}
+        {/* Grande barre néon blanche au plafond */}
         <Lightformer
           form="rect"
-          intensity={2.8}
+          intensity={3.0}
           position={[0, 4.8, 1.4]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[13, 0.22, 1]}
+          scale={[13, 0.24, 1]}
           color="#FFFFFF"
+        />
+
+        {/* Lignes rasantes latérales subtiles pour sculpter les courbes dans la pénombre */}
+        <Lightformer
+          form="rect"
+          intensity={0.95}
+          position={[-6.8, 2.2, 0.4]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[8.5, 0.22, 1]}
+          color="#DCE8FF"
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.95}
+          position={[6.8, 2.2, 0.4]}
+          rotation={[0, -Math.PI / 2, 0]}
+          scale={[8.5, 0.22, 1]}
+          color="#DCE8FF"
         />
       </group>
     </Environment>
@@ -368,6 +406,106 @@ function CenterCarSpotLight({ view }: { view: "carousel" | "studio" }) {
       shadow-mapSize-height={1024}
       shadow-bias={-0.0004}
     />
+  );
+}
+
+/**
+ * Lumières rasantes (rim lights) au-dessus des voitures gauche et droite
+ * + léger éclairage latéral du sol béton pour révéler les courbes et la profondeur.
+ */
+function SideCarsRimAndFloorLights({ view }: { view: "carousel" | "studio" }) {
+  const { scene } = useThree();
+  const leftRimRef = useRef<THREE.SpotLight>(null);
+  const rightRimRef = useRef<THREE.SpotLight>(null);
+  const leftFloorRef = useRef<THREE.SpotLight>(null);
+  const rightFloorRef = useRef<THREE.SpotLight>(null);
+
+  const targets = useMemo(() => {
+    const leftCar = new THREE.Object3D();
+    leftCar.position.set(-SIDE_CAR_X, 0.65, SIDE_CAR_Z);
+    const rightCar = new THREE.Object3D();
+    rightCar.position.set(SIDE_CAR_X, 0.65, SIDE_CAR_Z);
+    const leftFloor = new THREE.Object3D();
+    leftFloor.position.set(-SIDE_CAR_X - 0.3, 0, 1.4);
+    const rightFloor = new THREE.Object3D();
+    rightFloor.position.set(SIDE_CAR_X + 0.3, 0, 1.4);
+    return { leftCar, rightCar, leftFloor, rightFloor };
+  }, []);
+
+  useEffect(() => {
+    scene.add(targets.leftCar, targets.rightCar, targets.leftFloor, targets.rightFloor);
+    if (leftRimRef.current) leftRimRef.current.target = targets.leftCar;
+    if (rightRimRef.current) rightRimRef.current.target = targets.rightCar;
+    if (leftFloorRef.current) leftFloorRef.current.target = targets.leftFloor;
+    if (rightFloorRef.current) rightFloorRef.current.target = targets.rightFloor;
+    return () => {
+      scene.remove(targets.leftCar, targets.rightCar, targets.leftFloor, targets.rightFloor);
+    };
+  }, [scene, targets]);
+
+  useFrame((_, delta) => {
+    const t = 1 - Math.exp(-5 * delta);
+    const mult = view === "carousel" ? 1 : 0.25;
+    if (leftRimRef.current) {
+      leftRimRef.current.intensity = THREE.MathUtils.lerp(leftRimRef.current.intensity, 12 * mult, t);
+    }
+    if (rightRimRef.current) {
+      rightRimRef.current.intensity = THREE.MathUtils.lerp(rightRimRef.current.intensity, 12 * mult, t);
+    }
+    if (leftFloorRef.current) {
+      leftFloorRef.current.intensity = THREE.MathUtils.lerp(leftFloorRef.current.intensity, 5.5 * mult, t);
+    }
+    if (rightFloorRef.current) {
+      rightFloorRef.current.intensity = THREE.MathUtils.lerp(rightFloorRef.current.intensity, 5.5 * mult, t);
+    }
+  });
+
+  return (
+    <group>
+      {/* Rim lights rasants au-dessus des voitures gauche et droite */}
+      <spotLight
+        ref={leftRimRef}
+        position={[-SIDE_CAR_X - 0.5, 4.1, SIDE_CAR_Z - 1.5]}
+        angle={0.58}
+        penumbra={0.95}
+        intensity={12}
+        distance={11}
+        decay={1.5}
+        color="#DCE8FF"
+      />
+      <spotLight
+        ref={rightRimRef}
+        position={[SIDE_CAR_X + 0.5, 4.1, SIDE_CAR_Z - 1.5]}
+        angle={0.58}
+        penumbra={0.95}
+        intensity={12}
+        distance={11}
+        decay={1.5}
+        color="#DCE8FF"
+      />
+
+      {/* Léger éclairage diffus sur le sol béton latéral pour casser le noir plat */}
+      <spotLight
+        ref={leftFloorRef}
+        position={[-4.5, 3.6, 2.2]}
+        angle={0.9}
+        penumbra={1}
+        intensity={5.5}
+        distance={12}
+        decay={1.6}
+        color="#B8C8E0"
+      />
+      <spotLight
+        ref={rightFloorRef}
+        position={[4.5, 3.6, 2.2]}
+        angle={0.9}
+        penumbra={1}
+        intensity={5.5}
+        distance={12}
+        decay={1.6}
+        color="#B8C8E0"
+      />
+    </group>
   );
 }
 
@@ -501,8 +639,8 @@ function ShowroomVehicleSlot({
   onAnyReady,
 }: ShowroomVehicleSlotProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const drlMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const scannedRef = useRef(false);
+  const drlEntriesRef = useRef<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[]>([]);
+  const sentinelRef = useRef<{ mesh: THREE.Mesh; mat: THREE.Material } | null>(null);
   const readyNotifiedRef = useRef(false);
   const prevOffsetRef = useRef(offset);
   const headlightPowerRef = useRef(offset === 0 ? 1 : 0);
@@ -541,29 +679,61 @@ function ShowroomVehicleSlot({
     const group = groupRef.current;
     if (!group) return;
 
-    // 1. Détection unique des matériaux DRL une fois le GLTF monté
-    if (!scannedRef.current) {
-      const found: THREE.MeshStandardMaterial[] = [];
+    // 1. Synchronisation des matériaux (re-scan automatique si VehicleModel vient de remplacer les matériaux)
+    const sentinel = sentinelRef.current;
+    const needsScan = !sentinel || sentinel.mesh.material !== sentinel.mat;
+
+    if (needsScan) {
+      const foundDrl: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }[] = [];
+      let nextSentinel: { mesh: THREE.Mesh; mat: THREE.Material } | null = null;
       let meshCount = 0;
+
       group.traverse((obj) => {
         if (obj instanceof THREE.Mesh && obj.name !== "slot-contact-shadow") {
           meshCount++;
+          const m = obj.material as THREE.MeshStandardMaterial | undefined;
+          if (!m) return;
+
+          if (!nextSentinel && isCarPaintMesh(obj)) {
+            nextSentinel = { mesh: obj, mat: m };
+          }
+
           if (vehicle.id === "golf-8-r" && obj.name.toLowerCase().includes("grilleinterior")) {
             obj.material = new THREE.MeshBasicMaterial({
               color: new THREE.Color("#020203"),
             });
+            return;
           }
+
+          // Force un vrai vernis automobile sur la carrosserie
+          if (m instanceof THREE.MeshPhysicalMaterial && isCarPaintMesh(obj)) {
+            m.clearcoat = 1.0;
+            m.clearcoatRoughness = 0.08;
+            m.envMapIntensity = 1.6;
+            m.needsUpdate = true;
+          }
+
           if (isHeadlightDrlMesh(obj)) {
-            const mat = obj.material as THREE.MeshStandardMaterial;
-            mat.emissive = new THREE.Color("#FFFFFF");
-            found.push(mat);
+            m.emissive = new THREE.Color("#e8f4ff");
+            m.toneMapped = false;
+            m.needsUpdate = true;
+            foundDrl.push({ mesh: obj, mat: m });
+          } else if (m.emissive && m.emissiveIntensity > 0) {
+            // Coupe les éventuels résidus émissifs secondaires sur les autres meshes
+            const mName = (m.name || "").toLowerCase();
+            if (mName === "glow" || mName === "material_161" || mName === "material_1522" || mName === "material_1548") {
+              m.emissiveIntensity = 0;
+            }
           }
         }
       });
 
       if (meshCount > 0) {
-        drlMatsRef.current = found;
-        scannedRef.current = true;
+        drlEntriesRef.current = foundDrl;
+        if (!nextSentinel && foundDrl.length > 0) {
+          nextSentinel = { mesh: foundDrl[0].mesh, mat: foundDrl[0].mat };
+        }
+        sentinelRef.current = nextSentinel;
         if (!readyNotifiedRef.current) {
           readyNotifiedRef.current = true;
           onAnyReady();
@@ -584,18 +754,19 @@ function ShowroomVehicleSlot({
       (view === "studio" && Math.abs(group.position.x) < 8.6);
     group.visible = shouldShow;
 
-    // 3. Lerp fluide de l'allumage/extinction des phares (seule la voiture centrale est allumée)
-    const lightLerp = 1 - Math.exp(-7.0 * delta);
+    // 3. Allumage STRICTEMENT réservé à la voiture centrale (offset === 0) ; côtés = 0
+    const lightLerp = 1 - Math.exp(-7.5 * delta);
     const targetPower = isCenter ? 1 : 0;
     headlightPowerRef.current = THREE.MathUtils.lerp(
       headlightPowerRef.current,
       targetPower,
       lightLerp
     );
-    const p = headlightPowerRef.current;
+    const p = headlightPowerRef.current < 0.01 ? 0 : headlightPowerRef.current;
 
-    for (const mat of drlMatsRef.current) {
-      mat.emissiveIntensity = 4.6 * p;
+    for (const { mat } of drlEntriesRef.current) {
+      mat.emissive.copy(COLOR_DRL_ON);
+      mat.emissiveIntensity = 5.0 * p;
       mat.color.copy(COLOR_DRL_OFF).lerp(COLOR_DRL_ON, p);
     }
   });
@@ -785,13 +956,13 @@ export function StudioScene({
     <div className="h-full w-full touch-none bg-[#020203]">
       <Canvas
         shadows
-        dpr={[1, 1.5]}
+        dpr={[1, 2]}
         camera={{ position: SHOWROOM_CAM_POS, fov: SHOWROOM_CAM_FOV, near: 0.1, far: 60 }}
         gl={{
           antialias: true,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.08,
         }}
         onCreated={({ camera }) => {
           camera.lookAt(...SHOWROOM_CAM_TARGET);
@@ -807,6 +978,7 @@ export function StudioScene({
         />
 
         <CenterCarSpotLight view={view} />
+        <SideCarsRimAndFloorLights view={view} />
         <ShowroomEnvironment />
 
         {/* Tous les modèles 3D restent montés en permanence (zéro freeze au clic sur < ou >) */}
@@ -836,7 +1008,7 @@ export function StudioScene({
         <ShowroomCameraRig view={view} />
 
         <EffectComposer multisampling={0}>
-          <Bloom intensity={0.42} luminanceThreshold={1.1} mipmapBlur />
+          <Bloom intensity={0.6} luminanceThreshold={1.0} mipmapBlur />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       </Canvas>

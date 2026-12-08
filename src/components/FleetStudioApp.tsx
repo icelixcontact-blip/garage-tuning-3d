@@ -188,12 +188,18 @@ export function FleetStudioApp() {
         </div>
       </div>
 
-      {/* Barre néon fine blanche tout en haut (2px nette, sans halo flou autour) */}
+      {/* Vraie barre néon LED blanche lumineuse tout en haut */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
       >
-        <div className="h-[2px] w-[min(680px,56vw)] bg-[#FFFFFF]" />
+        <div
+          style={{
+            boxShadow:
+              "0 0 10px #fff, 0 0 25px rgba(210, 235, 255, 0.7), 0 0 50px rgba(180, 220, 255, 0.35)",
+          }}
+          className="h-[2px] w-[min(680px,56vw)] rounded-full bg-[#FFFFFF]"
+        />
       </div>
 
       {/* Header discret commun : Logo FS + Retour Flotte + Switch FR/EN */}
