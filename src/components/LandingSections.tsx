@@ -374,7 +374,7 @@ function HeroScrollRig({
     const t23 = smoothStepRange(p, 0.56, 0.88);
 
     if (ledFixtureGroupRef.current) {
-      ledFixtureGroupRef.current.position.y = THREE.MathUtils.lerp(1.92, 4.6, t23);
+      ledFixtureGroupRef.current.position.y = THREE.MathUtils.lerp(1.96, 4.6, t23);
       ledFixtureGroupRef.current.visible = t23 < 0.65;
     }
 
@@ -440,30 +440,60 @@ function HeroScrollRig({
 
       {/* Barre LED 3D suspendue + simple plan semi-transparent noir au niveau du sol (y = 0) */}
       <group ref={studioRigGroupRef} position={[1.15, -0.34, 0]}>
-        {/* Fin tube LED blanc lumineux centré juste au-dessus de la voiture + glow doux additif + 2 fins câbles verticaux */}
-        <group ref={ledFixtureGroupRef} position={[0, 1.92, 0]}>
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.016, 0.016, 4.35, 12]} />
+        {/* Rampe LED studio suspendue : rail supérieur métallique sombre + double tube néon blanc + jonction centrale + 3 câbles verticaux */}
+        <group ref={ledFixtureGroupRef} position={[0, 1.96, 0]}>
+          {/* Rail supérieur métallique gris-anthracite au-dessus du tube */}
+          <mesh position={[0, 0.024, 0]}>
+            <boxGeometry args={[4.42, 0.024, 0.052]} />
+            <meshStandardMaterial color="#2b313c" metalness={0.8} roughness={0.28} />
+          </mesh>
+          {/* Tube LED blanc vif gauche */}
+          <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
             <meshBasicMaterial color="#ffffff" toneMapped={false} />
           </mesh>
+          {/* Tube LED blanc vif droit */}
+          <mesh position={[1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
+            <meshBasicMaterial color="#ffffff" toneMapped={false} />
+          </mesh>
+          {/* Bague de jonction centrale + embouts gauche/droite */}
+          <mesh position={[0, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.025, 0.025, 0.045, 12]} />
+            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
+          </mesh>
+          <mesh position={[-2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
+            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
+          </mesh>
+          <mesh position={[2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
+            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
+          </mesh>
+          {/* Halo 3D doux additif autour du tube LED */}
           <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.048, 0.048, 4.38, 16]} />
+            <cylinderGeometry args={[0.062, 0.062, 4.44, 16]} />
             <meshBasicMaterial
               color="#dcebff"
               transparent
-              opacity={0.35}
+              opacity={0.38}
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}
             />
           </mesh>
-          <mesh position={[-2.05, 1.5, 0]}>
-            <cylinderGeometry args={[0.006, 0.006, 3.0, 8]} />
-            <meshBasicMaterial color="#272A32" />
+          {/* 3 fins câbles de suspension verticaux (gauche, centre, droite) */}
+          <mesh position={[-2.06, 1.52, 0]}>
+            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+            <meshBasicMaterial color="#323844" />
           </mesh>
-          <mesh position={[2.05, 1.5, 0]}>
-            <cylinderGeometry args={[0.006, 0.006, 3.0, 8]} />
-            <meshBasicMaterial color="#272A32" />
+          <mesh position={[0, 1.52, 0]}>
+            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+            <meshBasicMaterial color="#323844" />
+          </mesh>
+          <mesh position={[2.06, 1.52, 0]}>
+            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+            <meshBasicMaterial color="#323844" />
           </mesh>
         </group>
 
@@ -473,8 +503,8 @@ function HeroScrollRig({
           <meshStandardMaterial
             color="#050608"
             transparent
-            opacity={0.58}
-            roughness={0.2}
+            opacity={0.52}
+            roughness={0.18}
             depthWrite={false}
           />
         </mesh>
@@ -550,23 +580,32 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
 
   const envLightformers = useMemo(
     () => (
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={256} frames={1}>
         <group>
-          {/* Fin Lightformer blanc au-dessus pour la ligne de reflet très nette de la LED sur le toit, le pare-brise, le capot et l'aile arrière */}
+          {/* Rampe supérieure principale : ligne blanche ultra-nette sur le toit, montant de pare-brise, capot et aileron */}
           <Lightformer
             form="rect"
-            intensity={10}
-            scale={[6, 0.35, 1]}
-            position={[1.15, 2.3, 0.2]}
-            rotation={[Math.PI / 2, 0, 0]}
+            intensity={12}
+            scale={[6.0, 0.35, 1]}
+            position={[1.15, 2.28, 0.32]}
+            rotation={[Math.PI / 2 - 0.14, 0, 0]}
             color="#ffffff"
           />
-          {/* Grand panneau blanc doux face au profil pour éclairer les jantes et les portières */}
+          {/* Rampe latérale haute : reflet net le long de l'arche d'aile avant, l'épaule de portière et le galbe d'aile arrière Turbo S */}
           <Lightformer
             form="rect"
-            intensity={2.4}
-            scale={[7.5, 2.6, 1]}
-            position={[1.15, 1.15, 4.2]}
+            intensity={8.2}
+            scale={[6.2, 0.36, 1]}
+            position={[1.15, 1.32, 2.85]}
+            rotation={[0.36, Math.PI, 0]}
+            color="#f4f8ff"
+          />
+          {/* Rampe latérale basse : fait ressortir les branches argentées des jantes, les disques perforés, les étriers rouges et le bas de caisse */}
+          <Lightformer
+            form="rect"
+            intensity={3.6}
+            scale={[6.2, 0.55, 1]}
+            position={[1.15, 0.36, 3.85]}
             rotation={[0, Math.PI, 0]}
             color="#ffffff"
           />
@@ -625,17 +664,17 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
       className={`${GeistSans.className} relative h-[300vh] w-full bg-[#050608] select-none`}
     >
       <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#050608]">
-        {/* Décor de fond HTML/CSS pur (z-0) : halo radial gris-bleu doux derrière la voiture */}
+        {/* Décor de fond HTML/CSS pur (z-0) : ambiance studio sombre + lueur douce au sol autour de la voiture */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(ellipse at 65% 48%, rgba(255,255,255,0.12) 0%, rgba(10,12,16,0.95) 55%, #050608 100%)",
+              "radial-gradient(ellipse 48% 15% at 64% 65%, rgba(195,215,245,0.12) 0%, rgba(120,145,180,0.04) 55%, transparent 80%), radial-gradient(ellipse 65% 52% at 64% 44%, rgba(210,228,255,0.14) 0%, rgba(12,15,20,0.94) 58%, #050608 100%)",
           }}
         />
 
-        {/* Halos du néon sur le mur du fond + Grand texte FLEETSTUDIO réactif à la lumière + reflet miroir CSS (z-0) */}
+        {/* Halos du néon sur le mur du fond + Grand texte FLEETSTUDIO double-contour réactif à la lumière + reflet miroir CSS (z-0) */}
         <div
           ref={bgWordRef}
           aria-hidden="true"
@@ -646,75 +685,159 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "radial-gradient(ellipse 55% 45% at 64% 22%, rgba(220, 235, 255, 0.28) 0%, rgba(180, 205, 240, 0.10) 45%, transparent 75%)",
+                "radial-gradient(ellipse 54% 42% at 64% 21%, rgba(220, 236, 255, 0.32) 0%, rgba(175, 204, 242, 0.12) 45%, transparent 74%)",
             }}
           />
 
-          {/* Second halo très fin et intense collé à la barre LED */}
+          {/* Second halo très fin et intense collé exactement à la barre LED */}
           <div
-            className="pointer-events-none absolute left-[64%] top-[14%] h-[16px] w-[54%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+            className="pointer-events-none absolute left-[64.2%] top-[12.8%] h-[22px] w-[55%] -translate-x-1/2 -translate-y-1/2 rounded-full"
             style={{
-              background: "rgba(255, 255, 255, 0.45)",
+              background: "rgba(235, 245, 255, 0.55)",
               filter: "blur(18px)",
             }}
           />
+          <div
+            className="pointer-events-none absolute left-[64.2%] top-[12.8%] h-[6px] w-[53%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{
+              background: "rgba(255, 255, 255, 0.65)",
+              filter: "blur(5px)",
+            }}
+          />
 
-          {/* Texte FLEETSTUDIO posé juste au-dessus de la ligne de sol, séparé en FLEET (discret) et STUDIO (éclairé par le néon) */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-[35.5%] flex justify-center px-4 select-none">
-            <div className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none">
-              <span
-                style={{
-                  color: "transparent",
-                  WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.25)",
-                }}
-              >
-                FLEET
-              </span>
-              <span
-                style={{
-                  color: "rgba(255, 255, 255, 0.04)",
-                  WebkitTextStroke: "2.5px rgba(255, 255, 255, 0.72)",
-                  filter: "drop-shadow(0 0 12px rgba(220, 235, 255, 0.35))",
-                }}
-              >
-                STUDIO
-              </span>
+          {/* Texte FLEETSTUDIO double-contour posé sur la ligne d'horizon du sol (z-0) */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[37.2%] flex justify-center px-4 select-none">
+            <div className="relative font-[family-name:var(--font-display)] uppercase text-[13.6vw] leading-none tracking-[0.015em] whitespace-nowrap select-none pointer-events-none">
+              {/* Couche externe (double contour style tube néon architectural) */}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "5.5px rgba(255, 255, 255, 0.07)",
+                  }}
+                >
+                  FLEE
+                </span>
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "6px rgba(215, 235, 255, 0.13)",
+                  }}
+                >
+                  T
+                </span>
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "6.5px rgba(220, 238, 255, 0.17)",
+                  }}
+                >
+                  STUDIO
+                </span>
+              </div>
+
+              {/* Couche interne nette : FLEE discret à gauche, T en transition sous l'extrémité gauche du néon, STUDIO très lumineux sous le néon */}
+              <div className="relative">
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.26)",
+                  }}
+                >
+                  FLEE
+                </span>
+                <span
+                  style={{
+                    color: "rgba(255, 255, 255, 0.02)",
+                    WebkitTextStroke: "2px rgba(255, 255, 255, 0.62)",
+                    filter: "drop-shadow(0 0 8px rgba(215, 235, 255, 0.25))",
+                  }}
+                >
+                  T
+                </span>
+                <span
+                  style={{
+                    color: "rgba(255, 255, 255, 0.04)",
+                    WebkitTextStroke: "2.4px rgba(255, 255, 255, 0.84)",
+                    filter: "drop-shadow(0 0 12px rgba(220, 238, 255, 0.42))",
+                  }}
+                >
+                  STUDIO
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Reflet miroir CSS de FLEETSTUDIO retourné verticalement sous la ligne de sol avec la même différence de luminosité */}
+          {/* Reflet miroir CSS de FLEETSTUDIO retourné verticalement au sol avec le même double-contour et la même réactivité au néon */}
           <div
-            className="pointer-events-none absolute inset-x-0 top-[64.5%] flex justify-center px-4 select-none"
+            className="pointer-events-none absolute inset-x-0 top-[62.8%] flex justify-center px-4 select-none"
             style={{
-              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
-              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
+              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.26) 48%, transparent 78%)",
+              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.26) 48%, transparent 78%)",
             }}
           >
-            <div className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-35">
-              <span
-                style={{
-                  color: "transparent",
-                  WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.25)",
-                }}
-              >
-                FLEET
-              </span>
-              <span
-                style={{
-                  color: "rgba(255, 255, 255, 0.04)",
-                  WebkitTextStroke: "2.5px rgba(255, 255, 255, 0.72)",
-                  filter: "drop-shadow(0 0 12px rgba(220, 235, 255, 0.35))",
-                }}
-              >
-                STUDIO
-              </span>
+            <div className="relative font-[family-name:var(--font-display)] uppercase text-[13.6vw] leading-none tracking-[0.015em] whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-40">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "5.5px rgba(255, 255, 255, 0.07)",
+                  }}
+                >
+                  FLEE
+                </span>
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "6px rgba(215, 235, 255, 0.13)",
+                  }}
+                >
+                  T
+                </span>
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "6.5px rgba(220, 238, 255, 0.17)",
+                  }}
+                >
+                  STUDIO
+                </span>
+              </div>
+              <div className="relative">
+                <span
+                  style={{
+                    color: "transparent",
+                    WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.26)",
+                  }}
+                >
+                  FLEE
+                </span>
+                <span
+                  style={{
+                    color: "rgba(255, 255, 255, 0.02)",
+                    WebkitTextStroke: "2px rgba(255, 255, 255, 0.62)",
+                    filter: "drop-shadow(0 0 8px rgba(215, 235, 255, 0.25))",
+                  }}
+                >
+                  T
+                </span>
+                <span
+                  style={{
+                    color: "rgba(255, 255, 255, 0.04)",
+                    WebkitTextStroke: "2.4px rgba(255, 255, 255, 0.84)",
+                    filter: "drop-shadow(0 0 12px rgba(220, 238, 255, 0.42))",
+                  }}
+                >
+                  STUDIO
+                </span>
+              </div>
             </div>
           </div>
         </div>
 
         {/* SCÈNE 3D ULTRA LÉGÈRE À FOND TRANSPARENT (z-10) */}
         <div className="pointer-events-none absolute inset-0 z-10">
-          {mounted && heroVisible && active && (
+          {heroVisible && active && (
             <Canvas
               dpr={[1, 1.5]}
               shadows={false}
@@ -726,11 +849,11 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
                 powerPreference: "high-performance",
               }}
             >
-              <ambientLight intensity={0.9} />
-              <hemisphereLight args={["#ffffff", "#1e222b", 1.2]} />
-              <directionalLight position={[-4, 4, 6]} intensity={2.6} color="#ffffff" />
-              <directionalLight position={[4, 5, -4]} intensity={1.8} color="#dce8ff" />
-              <directionalLight position={[1.15, 4, 2]} intensity={3} color="#eef5ff" />
+              <ambientLight intensity={0.95} />
+              <hemisphereLight args={["#ffffff", "#1e222b", 1.35]} />
+              <directionalLight position={[-4, 4, 6]} intensity={2.8} color="#ffffff" />
+              <directionalLight position={[4, 5, -4]} intensity={2.0} color="#dce8ff" />
+              <directionalLight position={[1.15, 4, 2]} intensity={3.4} color="#eef5ff" />
               {envLightformers}
               <Suspense fallback={null}>
                 <HeroScrollRig
@@ -752,8 +875,11 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
           className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
         >
           <div className="my-auto max-w-[340px] pb-24 sm:max-w-[380px] sm:pb-16">
-            <h1 className="font-[family-name:var(--font-display)] bg-gradient-to-b from-white via-white to-neutral-400 bg-clip-text pt-[0.06em] text-[44px] font-normal uppercase leading-[0.9] tracking-[0.02em] text-transparent sm:text-[64px] md:text-[76px]">
-              SHOWROOM 3D
+            <h1 className="font-[family-name:var(--font-display)] pt-[0.04em] text-[46px] font-normal uppercase leading-[0.92] tracking-[0.02em] sm:text-[64px] md:text-[74px]">
+              <span className="block text-[#FFFFFF]">SHOWROOM</span>
+              <span className="block bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-transparent">
+                3D
+              </span>
             </h1>
             <p className="mt-4 max-w-sm text-[15px] leading-[1.6] text-[#A3A3A3] sm:text-[17px]">
               Vos véhicules configurables en 3D, réservés sur WhatsApp.

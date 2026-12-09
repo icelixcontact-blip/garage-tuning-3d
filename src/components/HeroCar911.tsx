@@ -220,41 +220,45 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
 
       const bodyPaintMat = new THREE.MeshPhysicalMaterial({
         name: "PaletteMaterial005",
-        color: new THREE.Color("#0B0B0D"),
-        metalness: 0.85,
-        roughness: 0.15,
-        clearcoat: 1,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.35,
+        color: new THREE.Color("#050608"),
+        metalness: 0.88,
+        roughness: 0.12,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.035,
+        reflectivity: 1.0,
+        envMapIntensity: 2.15,
       });
       bodyPaintMat.needsUpdate = true;
 
-      const caliperBlackMat = new THREE.MeshStandardMaterial({
+      const caliperRedMat = new THREE.MeshPhysicalMaterial({
         name: "PaletteMaterial010",
-        color: new THREE.Color("#111111"),
-        roughness: 0.35,
-        metalness: 0.3,
+        color: new THREE.Color("#D91B24"),
+        roughness: 0.22,
+        metalness: 0.25,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.5,
       });
-      caliperBlackMat.needsUpdate = true;
+      caliperRedMat.needsUpdate = true;
 
       const headlightGlassMat = new THREE.MeshPhysicalMaterial({
         name: "PaletteMaterial012",
-        color: new THREE.Color("#FFFFFF"),
-        emissive: new THREE.Color("#FFFFFF"),
-        emissiveIntensity: 1.1,
-        toneMapped: false,
+        color: new THREE.Color("#EEF5FF"),
         metalness: 0.05,
-        roughness: 0.05,
+        roughness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.22,
+        envMapIntensity: 1.8,
       });
       headlightGlassMat.needsUpdate = true;
 
       const headlightEmissiveMat = new THREE.MeshStandardMaterial({
         name: "Light_T",
         color: new THREE.Color("#FFFFFF"),
-        emissive: new THREE.Color("#FFFFFF"),
-        emissiveIntensity: 3,
+        emissive: new THREE.Color("#EEF6FF"),
+        emissiveIntensity: 1.65,
         toneMapped: false,
         roughness: 0.12,
         metalness: 0.1,
@@ -279,9 +283,9 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
           return;
         }
 
-        // 2. Étriers de frein en noir (#111111, roughness: 0.35)
+        // 2. Étriers de frein Porsche rouge brillant (#D91B24) comme sur le visuel de référence
         if (isBrakeCaliperMesh(child)) {
-          child.material = caliperBlackMat;
+          child.material = caliperRedMat;
           return;
         }
 

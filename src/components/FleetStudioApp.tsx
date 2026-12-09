@@ -125,21 +125,24 @@ export function FleetStudioApp() {
   }, [activeIndex, view]);
   const studioCar = FLEET[studioVehicleIndex] ?? activeCar;
 
-  // Préchargement silencieux du chunk 3D + .glb dès que l'accueil est affiché, puis préchauffage du Canvas en arrière-plan
+  // Préchargement rapide de tous les modèles 3D (.glb) et du chunk StudioScene dès l'ouverture du site
   useEffect(() => {
-    if (!activeCar) return;
-    const modelPath = activeCar.modelPath;
     const timer = window.setTimeout(() => {
       import("./studio/StudioScene").catch(() => {});
       import("./studio/VehicleModel")
         .then((mod) => {
-          mod.preloadVehicleModel(modelPath);
+          if (activeCar) {
+            mod.preloadVehicleModel(activeCar.modelPath);
+          }
+          for (const car of FLEET) {
+            mod.preloadVehicleModel(car.modelPath);
+          }
           setPrewarmStudio(true);
         })
         .catch(() => {
           setPrewarmStudio(true);
         });
-    }, 600);
+    }, 150);
     return () => window.clearTimeout(timer);
   }, [activeCar]);
 

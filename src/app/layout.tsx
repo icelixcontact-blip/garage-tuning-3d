@@ -19,6 +19,26 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" className={`dark ${anton.variable}`}>
+      <head>
+        <link
+          rel="preload"
+          href="/models/porsche-911.glb"
+          as="fetch"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/draco/draco_wasm_wrapper.js"
+          as="fetch"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/draco/draco_decoder.wasm"
+          as="fetch"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className={`${GeistSans.className} bg-[#0A0A0A] text-[#F5F5F5] antialiased`}>
         {children}
       </body>
