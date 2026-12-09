@@ -115,7 +115,6 @@ interface HeroOverlayRefs {
   step3Ref: React.RefObject<HTMLDivElement | null>;
   bgWordRef: React.RefObject<HTMLDivElement | null>;
   floorGlowRef: React.RefObject<HTMLDivElement | null>;
-  ledBarRef: React.RefObject<HTMLDivElement | null>;
 }
 
 function applyHeroOverlays(p: number, refs: HeroOverlayRefs) {
@@ -147,10 +146,6 @@ function applyHeroOverlays(p: number, refs: HeroOverlayRefs) {
     const floorOp = THREE.MathUtils.lerp(1, 0.45, t23);
     refs.floorGlowRef.current.style.opacity = floorOp.toFixed(3);
   }
-  if (refs.ledBarRef.current) {
-    const ledOp = THREE.MathUtils.lerp(1, 0, t23);
-    refs.ledBarRef.current.style.opacity = ledOp.toFixed(3);
-  }
 }
 
 function createHeroHeadlightHaloTexture(): THREE.CanvasTexture {
@@ -165,26 +160,6 @@ function createHeroHeadlightHaloTexture(): THREE.CanvasTexture {
   grad.addColorStop(0.32, "rgba(195, 224, 255, 0.24)");
   grad.addColorStop(0.7, "rgba(165, 205, 255, 0.06)");
   grad.addColorStop(1.0, "rgba(165, 205, 255, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function createHeroFloorAlphaTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const half = size / 2;
-  const grad = ctx.createRadialGradient(half, half, size * 0.12, half, half, half);
-  grad.addColorStop(0.0, "#FFFFFF");
-  grad.addColorStop(0.42, "#EAEAEA");
-  grad.addColorStop(0.68, "#707070");
-  grad.addColorStop(0.86, "#181818");
-  grad.addColorStop(1.0, "#000000");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -270,7 +245,6 @@ interface HeroScrollRigProps {
   step3Ref: React.RefObject<HTMLDivElement | null>;
   bgWordRef: React.RefObject<HTMLDivElement | null>;
   floorGlowRef: React.RefObject<HTMLDivElement | null>;
-  ledBarRef: React.RefObject<HTMLDivElement | null>;
 }
 
 function HeroScrollRig({
@@ -280,12 +254,13 @@ function HeroScrollRig({
   step3Ref,
   bgWordRef,
   floorGlowRef,
-  ledBarRef,
 }: HeroScrollRigProps) {
   const { camera, size } = useThree();
   const isDesktop = size.width >= 900;
 
   const animatedGroupRef = useRef<THREE.Group>(null);
+  const studioRigGroupRef = useRef<THREE.Group>(null);
+  const ledFixtureGroupRef = useRef<THREE.Group>(null);
   const normalizedGroupRef = useRef<THREE.Group>(null);
   const carRef = useRef<THREE.Group>(null);
 
@@ -297,17 +272,12 @@ function HeroScrollRig({
     () => (typeof document !== "undefined" ? createHeroHeadlightHaloTexture() : null),
     []
   );
-  const floorAlphaTex = useMemo(
-    () => (typeof document !== "undefined" ? createHeroFloorAlphaTexture() : null),
-    []
-  );
 
   useEffect(() => {
     return () => {
       headlightHaloTex?.dispose();
-      floorAlphaTex?.dispose();
     };
-  }, [headlightHaloTex, floorAlphaTex]);
+  }, [headlightHaloTex]);
 
   // Normalise automatiquement l'échelle, le centrage au sol et la pose initiale dès le montage
   useLayoutEffect(() => {
@@ -360,6 +330,9 @@ function HeroScrollRig({
       animatedGroupRef.current.position.set(init.targetCarX, init.targetCarY, init.targetCarZ);
       animatedGroupRef.current.rotation.y = init.targetRotY;
     }
+    if (studioRigGroupRef.current) {
+      studioRigGroupRef.current.position.set(init.targetCarX, init.targetCarY, init.targetCarZ);
+    }
     currentCamPos.current.set(init.targetCamX, init.targetCamY, init.targetCamZ);
     currentLookAt.current.set(0, init.targetLookY, 0);
     camera.position.copy(currentCamPos.current);
@@ -408,6 +381,15 @@ function HeroScrollRig({
         7.5,
         dt
       );
+      if (studioRigGroupRef.current) {
+        studioRigGroupRef.current.position.copy(animatedGroupRef.current.position);
+      }
+    }
+
+    if (ledFixtureGroupRef.current) {
+      const t23 = smoothStepRange(p, 0.56, 0.88);
+      ledFixtureGroupRef.current.position.y = THREE.MathUtils.lerp(1.95, 4.6, t23);
+      ledFixtureGroupRef.current.visible = t23 < 0.65;
     }
 
     currentCamPos.current.x = THREE.MathUtils.damp(
@@ -444,97 +426,112 @@ function HeroScrollRig({
       step3Ref,
       bgWordRef,
       floorGlowRef,
-      ledBarRef,
     });
   });
 
   return (
-    <group ref={animatedGroupRef} position={[1.15, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
-      <group ref={normalizedGroupRef}>
-        <HeroCar911 ref={carRef} />
+    <>
+      <group ref={animatedGroupRef} position={[1.15, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <group ref={normalizedGroupRef}>
+          <HeroCar911 ref={carRef} />
+        </group>
+
+        {/* Deux petits halos lumineux discrets blanc/bleuté devant les phares avant */}
+        {headlightHaloTex && (
+          <>
+            <mesh
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[-0.66, 0.015, 2.38]}
+              renderOrder={2}
+            >
+              <planeGeometry args={[1.1, 1.55]} />
+              <meshBasicMaterial
+                map={headlightHaloTex}
+                transparent
+                opacity={0.48}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+            <mesh
+              rotation={[-Math.PI / 2, 0, 0]}
+              position={[0.66, 0.015, 2.38]}
+              renderOrder={2}
+            >
+              <planeGeometry args={[1.1, 1.55]} />
+              <meshBasicMaterial
+                map={headlightHaloTex}
+                transparent
+                opacity={0.48}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+          </>
+        )}
+        <pointLight
+          position={[-0.66, 0.56, 2.12]}
+          intensity={1.55}
+          distance={2.2}
+          decay={2}
+          color="#D8ECFF"
+        />
+        <pointLight
+          position={[0.66, 0.56, 2.12]}
+          intensity={1.55}
+          distance={2.2}
+          decay={2}
+          color="#D8ECFF"
+        />
+
+        {/* Ombre de contact serrée sous les pneus pour ancrer la voiture sur le sol miroir */}
+        <ContactShadows
+          frames={1}
+          position={[0, 0.005, 0]}
+          opacity={0.55}
+          scale={6.5}
+          blur={1.25}
+          far={1.0}
+          resolution={256}
+          color="#000000"
+          renderOrder={1}
+        />
       </group>
 
-      {/* Deux petits halos lumineux discrets blanc/bleuté devant les phares avant */}
-      {headlightHaloTex && (
-        <>
-          <mesh
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[-0.66, 0.015, 2.38]}
-            renderOrder={2}
-          >
-            <planeGeometry args={[1.1, 1.55]} />
-            <meshBasicMaterial
-              map={headlightHaloTex}
-              transparent
-              opacity={0.48}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
+      {/* Décor studio aligné avec la voiture : vraie barre LED 3D au-dessus + vrai sol miroir à y = 0 */}
+      <group ref={studioRigGroupRef} position={[1.15, -0.34, 0]}>
+        {/* Vraie barre LED néon 3D horizontale centrée au-dessus du toit */}
+        <group ref={ledFixtureGroupRef} position={[0, 1.95, 0]}>
+          <mesh>
+            <boxGeometry args={[4.5, 0.032, 0.032]} />
+            <meshBasicMaterial color="#ffffff" toneMapped={false} />
           </mesh>
-          <mesh
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[0.66, 0.015, 2.38]}
-            renderOrder={2}
-          >
-            <planeGeometry args={[1.1, 1.55]} />
-            <meshBasicMaterial
-              map={headlightHaloTex}
-              transparent
-              opacity={0.48}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </mesh>
-        </>
-      )}
-      <pointLight
-        position={[-0.66, 0.56, 2.12]}
-        intensity={1.55}
-        distance={2.2}
-        decay={2}
-        color="#D8ECFF"
-      />
-      <pointLight
-        position={[0.66, 0.56, 2.12]}
-        intensity={1.55}
-        distance={2.2}
-        decay={2}
-        color="#D8ECFF"
-      />
+          {/* Lumière studio blanc froid juste sous la barre pour sculpter le toit et le capot */}
+          <pointLight
+            position={[0, -0.14, 0]}
+            intensity={2.8}
+            distance={7.5}
+            decay={1.6}
+            color="#EBF3FF"
+          />
+        </group>
 
-      {/* Ombre de contact et sol noir brillant effet miroir sous la voiture */}
-      <ContactShadows
-        frames={1}
-        position={[0, 0.008, 0]}
-        opacity={0.82}
-        scale={10}
-        blur={1.9}
-        far={2.2}
-        resolution={256}
-        color="#000000"
-        renderOrder={1}
-      />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} renderOrder={0}>
-        <circleGeometry args={[7.5, 64]} />
-        <MeshReflectorMaterial
-          blur={[180, 60]}
-          resolution={256}
-          mixBlur={0.9}
-          mixStrength={1.65}
-          mixContrast={1.08}
-          roughness={0.18}
-          depthScale={0.55}
-          minDepthThreshold={0.35}
-          maxDepthThreshold={1.4}
-          color="#090A0D"
-          metalness={0.55}
-          mirror={0.62}
-          alphaMap={floorAlphaTex ?? undefined}
-          transparent
-          depthWrite={false}
-        />
-      </mesh>
-    </group>
+        {/* Vrai sol miroir noir brillant exactement au niveau du bas des pneus (y = 0) */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+          <planeGeometry args={[28, 28]} />
+          <MeshReflectorMaterial
+            blur={[200, 60]}
+            resolution={256}
+            mixBlur={0.8}
+            mixStrength={2.5}
+            mirror={0.85}
+            roughness={0.18}
+            metalness={0.8}
+            color="#080808"
+          />
+        </mesh>
+      </group>
+    </>
   );
 }
 const STEP2_BADGES = [
@@ -599,7 +596,6 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
   const step3Ref = useRef<HTMLDivElement | null>(null);
   const bgWordRef = useRef<HTMLDivElement | null>(null);
   const floorGlowRef = useRef<HTMLDivElement | null>(null);
-  const ledBarRef = useRef<HTMLDivElement | null>(null);
 
   const [mounted, setMounted] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
@@ -612,6 +608,15 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
             <sphereGeometry args={[1, 16, 12]} />
             <meshBasicMaterial color="#0B0D12" side={THREE.BackSide} />
           </mesh>
+          {/* Barre LED studio intense alignée au-dessus de la voiture (ligne de reflet nette sur capot, pare-brise et toit) */}
+          <Lightformer
+            form="rect"
+            intensity={6}
+            position={[0, 2.5, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[5, 0.35, 1]}
+            color="#FFFFFF"
+          />
           {/* Grande softbox studio zénithale pour souligner la ligne de toit et le capot */}
           <Lightformer
             form="rect"
@@ -678,7 +683,6 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
         step3Ref,
         bgWordRef,
         floorGlowRef,
-        ledBarRef,
       });
     };
 
@@ -734,28 +738,6 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
           }}
         />
 
-        {/* Fine barre LED néon blanche suspendue juste au-dessus de la voiture (rappel de #demo) */}
-        <div
-          ref={ledBarRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-[18%] z-[2] flex flex-col items-center sm:top-[20%]"
-        >
-          <div
-            style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
-            }}
-            className="h-[2px] w-[min(680px,58vw)] rounded-full shadow-[0_0_10px_1px_rgba(255,255,255,0.5)]"
-          />
-          <div
-            className="h-14 w-[min(620px,52vw)] blur-xl"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0) 100%)",
-            }}
-          />
-        </div>
-
         {/* Grand texte en contour fin très discret en arrière-plan (Étape 1) */}
         <div
           ref={bgWordRef}
@@ -789,6 +771,7 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
                 toneMappingExposure: 1.24,
               }}
             >
+              <fog attach="fog" args={["#0A0A0A", 9, 22]} />
               <ambientLight intensity={0.48} />
               <hemisphereLight args={["#E6EEFA", "#12151C", 0.65]} />
               <directionalLight
@@ -821,7 +804,6 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
                   step3Ref={step3Ref}
                   bgWordRef={bgWordRef}
                   floorGlowRef={floorGlowRef}
-                  ledBarRef={ledBarRef}
                 />
               </Suspense>
             </Canvas>
