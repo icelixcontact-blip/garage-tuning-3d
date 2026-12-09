@@ -329,7 +329,7 @@ export function FleetStudioApp() {
           aria-label={t.chooseVehicle}
           className="relative h-[86svh] min-h-[600px] max-h-[920px] w-full scroll-mt-16 overflow-hidden border-y border-[#262626] bg-[#050507] text-[#FFFFFF] select-none"
         >
-          <div className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-[clamp(152px,25%,212px)]">
+          <div className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-[100px] sm:pt-[112px]">
             {/* Décor garage fixe plein écran affiché immédiatement */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
