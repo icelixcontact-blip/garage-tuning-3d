@@ -440,11 +440,22 @@ function HeroScrollRig({
 
       {/* Barre LED 3D suspendue + simple plan semi-transparent noir au niveau du sol (y = 0) */}
       <group ref={studioRigGroupRef} position={[1.15, -0.34, 0]}>
-        {/* Fin tube LED blanc lumineux centré juste au-dessus de la voiture + 2 fins câbles verticaux */}
+        {/* Fin tube LED blanc lumineux centré juste au-dessus de la voiture + glow doux additif + 2 fins câbles verticaux */}
         <group ref={ledFixtureGroupRef} position={[0, 1.92, 0]}>
           <mesh rotation={[0, 0, Math.PI / 2]}>
             <cylinderGeometry args={[0.016, 0.016, 4.35, 12]} />
             <meshBasicMaterial color="#ffffff" toneMapped={false} />
+          </mesh>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.048, 0.048, 4.38, 16]} />
+            <meshBasicMaterial
+              color="#dcebff"
+              transparent
+              opacity={0.35}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
           </mesh>
           <mesh position={[-2.05, 1.5, 0]}>
             <cylinderGeometry args={[0.006, 0.006, 3.0, 8]} />
@@ -462,7 +473,7 @@ function HeroScrollRig({
           <meshStandardMaterial
             color="#050608"
             transparent
-            opacity={0.72}
+            opacity={0.58}
             roughness={0.2}
             depthWrite={false}
           />
@@ -541,12 +552,12 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
     () => (
       <Environment resolution={128} frames={1}>
         <group>
-          {/* Fin Lightformer blanc au-dessus pour la ligne de reflet de la LED sur le toit et le capot */}
+          {/* Fin Lightformer blanc au-dessus pour la ligne de reflet très nette de la LED sur le toit, le pare-brise, le capot et l'aile arrière */}
           <Lightformer
             form="rect"
-            intensity={5.5}
-            scale={[5.2, 0.28, 1]}
-            position={[1.15, 2.6, 0]}
+            intensity={10}
+            scale={[6, 0.35, 1]}
+            position={[1.15, 2.3, 0.2]}
             rotation={[Math.PI / 2, 0, 0]}
             color="#ffffff"
           />
@@ -624,42 +635,80 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
           }}
         />
 
-        {/* Grand texte FLEETSTUDIO en contour + reflet miroir CSS juste en dessous (z-0) */}
+        {/* Halos du néon sur le mur du fond + Grand texte FLEETSTUDIO réactif à la lumière + reflet miroir CSS (z-0) */}
         <div
           ref={bgWordRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
         >
-          {/* Texte FLEETSTUDIO posé juste au-dessus de la ligne de sol */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-[35.5%] flex justify-center overflow-hidden px-4 select-none">
-            <span
-              className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none"
-              style={{
-                color: "transparent",
-                WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.22)",
-              }}
-            >
-              FLEETSTUDIO
-            </span>
+          {/* Halo lumineux diffus sur le mur sombre juste derrière et sous la barre LED */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 55% 45% at 64% 22%, rgba(220, 235, 255, 0.28) 0%, rgba(180, 205, 240, 0.10) 45%, transparent 75%)",
+            }}
+          />
+
+          {/* Second halo très fin et intense collé à la barre LED */}
+          <div
+            className="pointer-events-none absolute left-[64%] top-[14%] h-[16px] w-[54%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{
+              background: "rgba(255, 255, 255, 0.45)",
+              filter: "blur(18px)",
+            }}
+          />
+
+          {/* Texte FLEETSTUDIO posé juste au-dessus de la ligne de sol, séparé en FLEET (discret) et STUDIO (éclairé par le néon) */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[35.5%] flex justify-center px-4 select-none">
+            <div className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none">
+              <span
+                style={{
+                  color: "transparent",
+                  WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.25)",
+                }}
+              >
+                FLEET
+              </span>
+              <span
+                style={{
+                  color: "rgba(255, 255, 255, 0.04)",
+                  WebkitTextStroke: "2.5px rgba(255, 255, 255, 0.72)",
+                  filter: "drop-shadow(0 0 12px rgba(220, 235, 255, 0.35))",
+                }}
+              >
+                STUDIO
+              </span>
+            </div>
           </div>
 
-          {/* Reflet miroir CSS de FLEETSTUDIO retourné verticalement sous la ligne de sol */}
+          {/* Reflet miroir CSS de FLEETSTUDIO retourné verticalement sous la ligne de sol avec la même différence de luminosité */}
           <div
-            className="pointer-events-none absolute inset-x-0 top-[64.5%] flex justify-center overflow-hidden px-4 select-none"
+            className="pointer-events-none absolute inset-x-0 top-[64.5%] flex justify-center px-4 select-none"
             style={{
               maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
               WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
             }}
           >
-            <span
-              className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-25"
-              style={{
-                color: "transparent",
-                WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.22)",
-              }}
-            >
-              FLEETSTUDIO
-            </span>
+            <div className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-35">
+              <span
+                style={{
+                  color: "transparent",
+                  WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.25)",
+                }}
+              >
+                FLEET
+              </span>
+              <span
+                style={{
+                  color: "rgba(255, 255, 255, 0.04)",
+                  WebkitTextStroke: "2.5px rgba(255, 255, 255, 0.72)",
+                  filter: "drop-shadow(0 0 12px rgba(220, 235, 255, 0.35))",
+                }}
+              >
+                STUDIO
+              </span>
+            </div>
           </div>
         </div>
 
@@ -681,6 +730,7 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
               <hemisphereLight args={["#ffffff", "#1e222b", 1.2]} />
               <directionalLight position={[-4, 4, 6]} intensity={2.6} color="#ffffff" />
               <directionalLight position={[4, 5, -4]} intensity={1.8} color="#dce8ff" />
+              <directionalLight position={[1.15, 4, 2]} intensity={3} color="#eef5ff" />
               {envLightformers}
               <Suspense fallback={null}>
                 <HeroScrollRig
