@@ -184,15 +184,81 @@ function createHeadlightSpriteTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+interface SharedHeroMaterials {
+  bodyPaintMat: THREE.MeshPhysicalMaterial;
+  caliperRedMat: THREE.MeshPhysicalMaterial;
+  headlightGlassMat: THREE.MeshPhysicalMaterial;
+  headlightEmissiveMat: THREE.MeshStandardMaterial;
+}
+
+let cachedHeroMaterials: SharedHeroMaterials | null = null;
+
+function getSharedHeroMaterials(): SharedHeroMaterials {
+  if (cachedHeroMaterials) return cachedHeroMaterials;
+  const bodyPaintMat = new THREE.MeshPhysicalMaterial({
+    name: "PaletteMaterial005",
+    color: new THREE.Color("#050608"),
+    metalness: 0.9,
+    roughness: 0.1,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    reflectivity: 1.0,
+    envMapIntensity: 2.35,
+  });
+  bodyPaintMat.needsUpdate = true;
+
+  const caliperRedMat = new THREE.MeshPhysicalMaterial({
+    name: "PaletteMaterial010",
+    color: new THREE.Color("#D91B24"),
+    roughness: 0.22,
+    metalness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.6,
+  });
+  caliperRedMat.needsUpdate = true;
+
+  const headlightGlassMat = new THREE.MeshPhysicalMaterial({
+    name: "PaletteMaterial012",
+    color: new THREE.Color("#EEF5FF"),
+    metalness: 0.05,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.22,
+    envMapIntensity: 1.8,
+  });
+  headlightGlassMat.needsUpdate = true;
+
+  const headlightEmissiveMat = new THREE.MeshStandardMaterial({
+    name: "Light_T",
+    color: new THREE.Color("#FFFFFF"),
+    emissive: new THREE.Color("#EEF6FF"),
+    emissiveIntensity: 1.65,
+    toneMapped: false,
+    roughness: 0.12,
+    metalness: 0.1,
+  });
+  headlightEmissiveMat.needsUpdate = true;
+
+  cachedHeroMaterials = { bodyPaintMat, caliperRedMat, headlightGlassMat, headlightEmissiveMat };
+  return cachedHeroMaterials;
+}
+
 export type HeroCar911Props = Omit<ThreeElements["group"], "ref"> & {
   /** Chemin optionnel vers le .glb (par défaut /models/porsche-911.glb) */
   modelPath?: string;
+  isReflection?: boolean;
+  onLoaded?: () => void;
 };
 
 export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
   function HeroCar911(
     {
       modelPath = HERO_CAR_911_MODEL_PATH,
+      isReflection = false,
+      onLoaded,
       position,
       rotation,
       scale,
@@ -203,8 +269,11 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
     const { scene } = useGLTF(modelPath, DRACO_DECODER_PATH);
 
     const spriteTex = useMemo(
-      () => (typeof document !== "undefined" ? createHeadlightSpriteTexture() : null),
-      []
+      () =>
+        !isReflection && typeof document !== "undefined"
+          ? createHeadlightSpriteTexture()
+          : null,
+      [isReflection]
     );
 
     useEffect(() => {
@@ -218,52 +287,8 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
       const allMeshes: string[] = [];
       const hiddenMeshes: string[] = [];
 
-      const bodyPaintMat = new THREE.MeshPhysicalMaterial({
-        name: "PaletteMaterial005",
-        color: new THREE.Color("#050608"),
-        metalness: 0.88,
-        roughness: 0.12,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.035,
-        reflectivity: 1.0,
-        envMapIntensity: 2.15,
-      });
-      bodyPaintMat.needsUpdate = true;
-
-      const caliperRedMat = new THREE.MeshPhysicalMaterial({
-        name: "PaletteMaterial010",
-        color: new THREE.Color("#D91B24"),
-        roughness: 0.22,
-        metalness: 0.25,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.5,
-      });
-      caliperRedMat.needsUpdate = true;
-
-      const headlightGlassMat = new THREE.MeshPhysicalMaterial({
-        name: "PaletteMaterial012",
-        color: new THREE.Color("#EEF5FF"),
-        metalness: 0.05,
-        roughness: 0.04,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        transparent: true,
-        opacity: 0.22,
-        envMapIntensity: 1.8,
-      });
-      headlightGlassMat.needsUpdate = true;
-
-      const headlightEmissiveMat = new THREE.MeshStandardMaterial({
-        name: "Light_T",
-        color: new THREE.Color("#FFFFFF"),
-        emissive: new THREE.Color("#EEF6FF"),
-        emissiveIntensity: 1.65,
-        toneMapped: false,
-        roughness: 0.12,
-        metalness: 0.1,
-      });
-      headlightEmissiveMat.needsUpdate = true;
+      const { bodyPaintMat, caliperRedMat, headlightGlassMat, headlightEmissiveMat } =
+        getSharedHeroMaterials();
 
       clone.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
@@ -309,7 +334,11 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
     }, [scene]);
 
     useEffect(() => {
-      if (process.env.NODE_ENV === "development") {
+      onLoaded?.();
+    }, [onLoaded]);
+
+    useEffect(() => {
+      if (!isReflection && process.env.NODE_ENV === "development") {
         console.log("[HeroCar911] Meshes du .glb (%d total):", meshNames.length, meshNames);
         console.log(
           "[HeroCar911] Meshes masqués (%d):",
@@ -317,7 +346,7 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
           hiddenMeshNames
         );
       }
-    }, [meshNames, hiddenMeshNames]);
+    }, [isReflection, meshNames, hiddenMeshNames]);
 
     return (
       <group

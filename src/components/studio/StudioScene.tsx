@@ -54,12 +54,19 @@ function createFloorAlphaTexture(): THREE.CanvasTexture {
  * Texture procédurale haute résolution (1024x1024) de béton ciré / asphalte sombre
  * avec grain minéral, normalMap Sobel et roughnessMap.
  */
+let cachedConcreteTextures: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+} | null = null;
+
 function createConcreteFloorTextures(): {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
 } {
-  const size = 1024;
+  if (cachedConcreteTextures) return cachedConcreteTextures;
+  const size = 512;
   const heightField = new Float32Array(size * size);
 
   const albedoCanvas = document.createElement("canvas");
@@ -210,11 +217,12 @@ function createConcreteFloorTextures(): {
     return tex;
   };
 
-  return {
+  cachedConcreteTextures = {
     map: setupTex(albedoCanvas, true),
     roughnessMap: setupTex(roughCanvas, false),
     normalMap: setupTex(normalCanvas, false),
   };
+  return cachedConcreteTextures;
 }
 
 function createBeamStreakTexture(): THREE.CanvasTexture {
@@ -549,11 +557,8 @@ function ConcreteShowroomFloor({ dimMood = false }: { dimMood?: boolean }) {
   useEffect(() => {
     return () => {
       floorAlphaTex.dispose();
-      concrete.map.dispose();
-      concrete.roughnessMap.dispose();
-      concrete.normalMap.dispose();
     };
-  }, [floorAlphaTex, concrete]);
+  }, [floorAlphaTex]);
 
   return (
     <mesh
@@ -607,7 +612,7 @@ function StudioEnvironment({
   const mult = dimMood ? 0.38 : headlightsOn ? 1.0 : 0.78;
 
   return (
-    <Environment resolution={256} frames={1}>
+    <Environment resolution={128} frames={1}>
       <group>
         <mesh scale={30}>
           <sphereGeometry args={[1, 24, 16]} />

@@ -52,6 +52,7 @@ function getSliderTrackStyle(
 export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
+  const [heroReady, setHeroReady] = useState<boolean>(false);
   const [prewarmStudio, setPrewarmStudio] = useState<boolean>(false);
   const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
@@ -125,26 +126,44 @@ export function FleetStudioApp() {
   }, [activeIndex, view]);
   const studioCar = FLEET[studioVehicleIndex] ?? activeCar;
 
-  // Préchargement rapide de tous les modèles 3D (.glb) et du chunk StudioScene dès l'ouverture du site
+  // Préchargement différé des autres .glb et de StudioScene UNIQUEMENT après chargement de la 911 Hero
+  // (évite de saturer la bande passante et le décodeur Draco WASM au chargement initial)
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    if (!heroReady) return;
+    let cancelled = false;
+    const runPreload = () => {
+      if (cancelled) return;
       import("./studio/StudioScene").catch(() => {});
       import("./studio/VehicleModel")
         .then((mod) => {
-          if (activeCar) {
-            mod.preloadVehicleModel(activeCar.modelPath);
-          }
+          if (cancelled) return;
           for (const car of FLEET) {
             mod.preloadVehicleModel(car.modelPath);
           }
           setPrewarmStudio(true);
         })
         .catch(() => {
-          setPrewarmStudio(true);
+          if (!cancelled) setPrewarmStudio(true);
         });
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [activeCar]);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(runPreload, { timeout: 2500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = window.setTimeout(runPreload, 900);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [heroReady]);
 
   const stepCarousel = useCallback(
     (delta: number) => {
@@ -170,6 +189,10 @@ export function FleetStudioApp() {
 
   const handleBackToCarousel = useCallback(() => {
     setView("carousel");
+  }, []);
+
+  const handleHeroReady = useCallback(() => {
+    setHeroReady(true);
   }, []);
 
   const handleSceneReady = useCallback((vehicleId: string) => {
@@ -297,6 +320,7 @@ export function FleetStudioApp() {
           locale={locale}
           active={view === "carousel"}
           onScrollToDemo={scrollToDemo}
+          onHeroReady={handleHeroReady}
         />
 
         {/* SECTION 2 : DÉMO INTERACTIVE (CARROUSEL HD + OUVERTURE CONFIGURATEUR 3D) */}
@@ -305,7 +329,7 @@ export function FleetStudioApp() {
           aria-label={t.chooseVehicle}
           className="relative h-[86svh] min-h-[600px] max-h-[920px] w-full scroll-mt-16 overflow-hidden border-y border-[#262626] bg-[#050507] text-[#FFFFFF] select-none"
         >
-          <div className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-10 sm:pt-12">
+          <div className="relative z-20 flex h-full w-full flex-col justify-between bg-[#050507] pb-9 pt-[clamp(152px,25%,212px)]">
             {/* Décor garage fixe plein écran affiché immédiatement */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -324,8 +348,8 @@ export function FleetStudioApp() {
               className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[30%] bg-gradient-to-t from-[#050507]/95 via-[#050507]/55 to-transparent"
             />
 
-            {/* Titre centré en haut */}
-            <div className="relative z-30 mt-2 text-center">
+            {/* Titre centré sous la barre néon du décor */}
+            <div className="relative z-30 text-center">
               <h2 className="text-[14px] font-light tracking-[0.34em] text-[#FFFFFF]/92 sm:text-[17px]">
                 {t.chooseVehicle}
               </h2>

@@ -86,6 +86,41 @@ interface LandingHeroProps {
   locale: Locale;
   active?: boolean;
   onScrollToDemo: () => void;
+  onHeroReady?: () => void;
+}
+
+function createNeonGlowTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, w, h);
+
+  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0.0, "rgba(215, 234, 255, 0.0)");
+  vGrad.addColorStop(0.24, "rgba(215, 234, 255, 0.07)");
+  vGrad.addColorStop(0.42, "rgba(235, 246, 255, 0.34)");
+  vGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.72)");
+  vGrad.addColorStop(0.58, "rgba(235, 246, 255, 0.34)");
+  vGrad.addColorStop(0.76, "rgba(215, 234, 255, 0.07)");
+  vGrad.addColorStop(1.0, "rgba(215, 234, 255, 0.0)");
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.globalCompositeOperation = "destination-in";
+  const hGrad = ctx.createLinearGradient(0, 0, w, 0);
+  hGrad.addColorStop(0.0, "rgba(0,0,0,0)");
+  hGrad.addColorStop(0.07, "rgba(0,0,0,0.92)");
+  hGrad.addColorStop(0.93, "rgba(0,0,0,0.92)");
+  hGrad.addColorStop(1.0, "rgba(0,0,0,0)");
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function smoothStepRange(value: number, edge0: number, edge1: number): number {
@@ -219,6 +254,7 @@ interface HeroScrollRigProps {
   step2Ref: React.RefObject<HTMLDivElement | null>;
   step3Ref: React.RefObject<HTMLDivElement | null>;
   bgWordRef: React.RefObject<HTMLDivElement | null>;
+  onHeroReady?: () => void;
 }
 
 function HeroScrollRig({
@@ -227,6 +263,7 @@ function HeroScrollRig({
   step2Ref,
   step3Ref,
   bgWordRef,
+  onHeroReady,
 }: HeroScrollRigProps) {
   const { camera, size } = useThree();
   const isDesktop = size.width >= 900;
@@ -240,6 +277,17 @@ function HeroScrollRig({
   const reflectionGroupRef = useRef<THREE.Group>(null);
   const reflectionNormalizedGroupRef = useRef<THREE.Group>(null);
   const reflectionCarRef = useRef<THREE.Group>(null);
+
+  const neonGlowTex = useMemo(
+    () => (typeof document !== "undefined" ? createNeonGlowTexture() : null),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      neonGlowTex?.dispose();
+    };
+  }, [neonGlowTex]);
 
   const dampedProgressRef = useRef(scrollProgressRef.current);
   const currentCamPos = useRef(new THREE.Vector3(0, 0.72, isDesktop ? 6.65 : 7.2));
@@ -427,13 +475,13 @@ function HeroScrollRig({
       <group ref={animatedGroupRef} position={[1.15, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
         {/* Voiture 3D principale posée sur y = 0 */}
         <group ref={normalizedGroupRef}>
-          <HeroCar911 ref={carRef} />
+          <HeroCar911 ref={carRef} onLoaded={onHeroReady} />
         </group>
 
         {/* Reflet miroir léger (sans lag) : modèle dupliqué retourné pneu contre pneu sous y = 0 */}
         <group ref={reflectionGroupRef} scale={[1, -1, 1]}>
           <group ref={reflectionNormalizedGroupRef}>
-            <HeroCar911 ref={reflectionCarRef} />
+            <HeroCar911 ref={reflectionCarRef} isReflection />
           </group>
         </group>
       </group>
@@ -470,18 +518,21 @@ function HeroScrollRig({
             <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
             <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
           </mesh>
-          {/* Halo 3D doux additif autour du tube LED */}
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.062, 0.062, 4.44, 16]} />
-            <meshBasicMaterial
-              color="#dcebff"
-              transparent
-              opacity={0.38}
-              blending={THREE.AdditiveBlending}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
+          {/* Halo lumineux doux à bords 100 % fondus (sans cylindre visible autour du tube) */}
+          {neonGlowTex && (
+            <mesh position={[0, 0, 0.025]} renderOrder={2}>
+              <planeGeometry args={[4.68, 0.34]} />
+              <meshBasicMaterial
+                map={neonGlowTex}
+                color="#e8f3ff"
+                transparent
+                opacity={0.52}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+                toneMapped={false}
+              />
+            </mesh>
+          )}
           {/* 3 fins câbles de suspension verticaux (gauche, centre, droite) */}
           <mesh position={[-2.06, 1.52, 0]}>
             <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
@@ -497,14 +548,17 @@ function HeroScrollRig({
           </mesh>
         </group>
 
-        {/* Simple plan horizontal semi-transparent noir (y = 0) par-dessus le reflet pour l'effet sol miroir noir */}
+        {/* Sol miroir noir laqué ultra-brillant (y = 0) laissant ressortir un reflet net et lumineux */}
         <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 4.9]} renderOrder={1}>
           <planeGeometry args={[28, 12]} />
-          <meshStandardMaterial
-            color="#050608"
+          <meshPhysicalMaterial
+            color="#020305"
             transparent
-            opacity={0.52}
-            roughness={0.18}
+            opacity={0.28}
+            roughness={0.04}
+            metalness={0.25}
+            clearcoat={1.0}
+            clearcoatRoughness={0.03}
             depthWrite={false}
           />
         </mesh>
@@ -566,7 +620,11 @@ const STEP3_RIGHT_CARDS = [
   },
 ] as const;
 
-export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps) {
+export function LandingHero({
+  active = true,
+  onScrollToDemo,
+  onHeroReady,
+}: LandingHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const scrollProgressRef = useRef<number>(0);
 
@@ -575,36 +633,32 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
   const step3Ref = useRef<HTMLDivElement | null>(null);
   const bgWordRef = useRef<HTMLDivElement | null>(null);
 
-  const [mounted, setMounted] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
 
   const envLightformers = useMemo(
     () => (
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={128} frames={1}>
         <group>
-          {/* Rampe supérieure principale : ligne blanche ultra-nette sur le toit, montant de pare-brise, capot et aileron */}
           <Lightformer
             form="rect"
-            intensity={12}
-            scale={[6.0, 0.35, 1]}
+            intensity={14.5}
+            scale={[6.4, 0.38, 1]}
             position={[1.15, 2.28, 0.32]}
             rotation={[Math.PI / 2 - 0.14, 0, 0]}
             color="#ffffff"
           />
-          {/* Rampe latérale haute : reflet net le long de l'arche d'aile avant, l'épaule de portière et le galbe d'aile arrière Turbo S */}
           <Lightformer
             form="rect"
-            intensity={8.2}
-            scale={[6.2, 0.36, 1]}
+            intensity={9.8}
+            scale={[6.4, 0.38, 1]}
             position={[1.15, 1.32, 2.85]}
             rotation={[0.36, Math.PI, 0]}
-            color="#f4f8ff"
+            color="#f6f9ff"
           />
-          {/* Rampe latérale basse : fait ressortir les branches argentées des jantes, les disques perforés, les étriers rouges et le bas de caisse */}
           <Lightformer
             form="rect"
-            intensity={3.6}
-            scale={[6.2, 0.55, 1]}
+            intensity={4.5}
+            scale={[6.4, 0.58, 1]}
             position={[1.15, 0.36, 3.85]}
             rotation={[0, Math.PI, 0]}
             color="#ffffff"
@@ -616,8 +670,6 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
   );
 
   useEffect(() => {
-    setMounted(true);
-
     const updateProgress = () => {
       const el = sectionRef.current;
       if (!el) return;
@@ -663,14 +715,27 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
       aria-label="Showroom 3D"
       className={`${GeistSans.className} relative h-[300vh] w-full bg-[#050608] select-none`}
     >
-      <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#050608]">
-        {/* Décor de fond HTML/CSS pur (z-0) : ambiance studio sombre + lueur douce au sol autour de la voiture */}
+      <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#020305]">
+        {/* Décor de fond studio brillant (z-0) : halo studio lumineux derrière la Porsche + sol noir laqué brillant */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
+            background: [
+              "radial-gradient(ellipse 56% 14% at 64% 63.5%, rgba(225,238,255,0.28) 0%, rgba(155,180,215,0.11) 44%, transparent 78%)",
+              "radial-gradient(ellipse 66% 52% at 62% 36%, rgba(225,236,250,0.28) 0%, rgba(72,84,102,0.22) 38%, rgba(8,10,14,0.94) 68%, #020305 100%)",
+              "linear-gradient(to bottom, #07090d 0%, #0d1118 46%, #030406 62.6%, #000000 100%)",
+            ].join(", "),
+          }}
+        />
+
+        {/* Ligne d'horizon brillante du sol miroir laqué */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-[62.6%] z-0 h-[37.4%]"
+          style={{
             background:
-              "radial-gradient(ellipse 48% 15% at 64% 65%, rgba(195,215,245,0.12) 0%, rgba(120,145,180,0.04) 55%, transparent 80%), radial-gradient(ellipse 65% 52% at 64% 44%, rgba(210,228,255,0.14) 0%, rgba(12,15,20,0.94) 58%, #050608 100%)",
+              "linear-gradient(to bottom, rgba(215,230,250,0.14) 0%, rgba(120,140,170,0.05) 14%, rgba(2,3,5,0.88) 54%, #000000 100%)",
           }}
         />
 
@@ -680,12 +745,12 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
         >
-          {/* Halo lumineux diffus sur le mur sombre juste derrière et sous la barre LED */}
+          {/* Halo lumineux brillant sur le mur sombre juste derrière et sous la barre LED */}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "radial-gradient(ellipse 54% 42% at 64% 21%, rgba(220, 236, 255, 0.32) 0%, rgba(175, 204, 242, 0.12) 45%, transparent 74%)",
+                "radial-gradient(ellipse 58% 46% at 64% 24%, rgba(235, 245, 255, 0.44) 0%, rgba(185, 212, 248, 0.18) 46%, transparent 76%)",
             }}
           />
 
@@ -772,11 +837,11 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
           <div
             className="pointer-events-none absolute inset-x-0 top-[62.8%] flex justify-center px-4 select-none"
             style={{
-              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.26) 48%, transparent 78%)",
-              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.26) 48%, transparent 78%)",
+              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.38) 52%, transparent 84%)",
+              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.38) 52%, transparent 84%)",
             }}
           >
-            <div className="relative font-[family-name:var(--font-display)] uppercase text-[13.6vw] leading-none tracking-[0.015em] whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-40">
+            <div className="relative font-[family-name:var(--font-display)] uppercase text-[13.6vw] leading-none tracking-[0.015em] whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-55">
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none">
                 <span
                   style={{
@@ -837,7 +902,7 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
 
         {/* SCÈNE 3D ULTRA LÉGÈRE À FOND TRANSPARENT (z-10) */}
         <div className="pointer-events-none absolute inset-0 z-10">
-          {heroVisible && active && (
+          {active && (
             <Canvas
               dpr={[1, 1.5]}
               shadows={false}
@@ -849,11 +914,11 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
                 powerPreference: "high-performance",
               }}
             >
-              <ambientLight intensity={0.95} />
-              <hemisphereLight args={["#ffffff", "#1e222b", 1.35]} />
-              <directionalLight position={[-4, 4, 6]} intensity={2.8} color="#ffffff" />
-              <directionalLight position={[4, 5, -4]} intensity={2.0} color="#dce8ff" />
-              <directionalLight position={[1.15, 4, 2]} intensity={3.4} color="#eef5ff" />
+              <ambientLight intensity={1.05} />
+              <hemisphereLight args={["#ffffff", "#1e222b", 1.45]} />
+              <directionalLight position={[-4, 4, 6]} intensity={3.1} color="#ffffff" />
+              <directionalLight position={[4, 5, -4]} intensity={2.2} color="#dce8ff" />
+              <directionalLight position={[1.15, 4, 2]} intensity={3.8} color="#eef5ff" />
               {envLightformers}
               <Suspense fallback={null}>
                 <HeroScrollRig
@@ -862,6 +927,7 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
                   step2Ref={step2Ref}
                   step3Ref={step3Ref}
                   bgWordRef={bgWordRef}
+                  onHeroReady={onHeroReady}
                 />
               </Suspense>
             </Canvas>
