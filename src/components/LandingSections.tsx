@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GeistSans } from "geist/font/sans";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, MeshReflectorMaterial } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { FleetLogo } from "./FleetLogo";
 import { HeroCar911 } from "./HeroCar911";
@@ -237,6 +237,9 @@ function HeroScrollRig({
   const floorMeshRef = useRef<THREE.Mesh>(null);
   const normalizedGroupRef = useRef<THREE.Group>(null);
   const carRef = useRef<THREE.Group>(null);
+  const reflectionGroupRef = useRef<THREE.Group>(null);
+  const reflectionNormalizedGroupRef = useRef<THREE.Group>(null);
+  const reflectionCarRef = useRef<THREE.Group>(null);
 
   const dampedProgressRef = useRef(scrollProgressRef.current);
   const currentCamPos = useRef(new THREE.Vector3(0, 0.72, isDesktop ? 6.65 : 7.2));
@@ -244,8 +247,21 @@ function HeroScrollRig({
 
   // Normalise automatiquement l'échelle, le centrage au sol (y = 0 exactement sous les pneus) et la pose initiale
   useLayoutEffect(() => {
+    const hideHeadlightHalos = (root: THREE.Object3D | null) => {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj instanceof THREE.Sprite) {
+          obj.visible = false;
+        }
+      });
+    };
+
     const car = carRef.current;
     const norm = normalizedGroupRef.current;
+    const reflNorm = reflectionNormalizedGroupRef.current;
+    hideHeadlightHalos(car);
+    hideHeadlightHalos(reflectionCarRef.current);
+
     if (car && norm) {
       norm.position.set(0, 0, 0);
       norm.rotation.set(0, 0, 0);
@@ -281,6 +297,12 @@ function HeroScrollRig({
             -box.min.y * scale,
             -boxCenter.z * scale
           );
+        }
+
+        if (reflNorm) {
+          reflNorm.scale.copy(norm.scale);
+          reflNorm.rotation.copy(norm.rotation);
+          reflNorm.position.copy(norm.position);
         }
       }
     }
@@ -356,8 +378,12 @@ function HeroScrollRig({
       ledFixtureGroupRef.current.visible = t23 < 0.65;
     }
 
+    if (reflectionGroupRef.current) {
+      reflectionGroupRef.current.visible = t23 < 0.7;
+    }
+
     if (floorMeshRef.current) {
-      floorMeshRef.current.position.z = THREE.MathUtils.lerp(5.05, 0.0, t12);
+      floorMeshRef.current.position.z = THREE.MathUtils.lerp(4.9, 0.0, t12);
     }
 
     currentCamPos.current.x = THREE.MathUtils.damp(
@@ -399,44 +425,46 @@ function HeroScrollRig({
   return (
     <>
       <group ref={animatedGroupRef} position={[1.15, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        {/* Voiture 3D principale posée sur y = 0 */}
         <group ref={normalizedGroupRef}>
           <HeroCar911 ref={carRef} />
         </group>
+
+        {/* Reflet miroir léger (sans lag) : modèle dupliqué retourné pneu contre pneu sous y = 0 */}
+        <group ref={reflectionGroupRef} scale={[1, -1, 1]}>
+          <group ref={reflectionNormalizedGroupRef}>
+            <HeroCar911 ref={reflectionCarRef} />
+          </group>
+        </group>
       </group>
 
-      {/* Décor studio aligné avec la voiture : barre LED 3D suspendue + vrai sol miroir collé sous les pneus (y = 0) */}
+      {/* Barre LED 3D suspendue + simple plan semi-transparent noir au niveau du sol (y = 0) */}
       <group ref={studioRigGroupRef} position={[1.15, -0.34, 0]}>
-        {/* Vraie barre LED 3D fine horizontale centrée uniquement au-dessus de la voiture + 2 câbles verticaux */}
+        {/* Fin tube LED blanc lumineux centré juste au-dessus de la voiture + 2 fins câbles verticaux */}
         <group ref={ledFixtureGroupRef} position={[0, 1.92, 0]}>
-          <mesh>
-            <boxGeometry args={[4.35, 0.028, 0.036]} />
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.016, 0.016, 4.35, 12]} />
             <meshBasicMaterial color="#ffffff" toneMapped={false} />
           </mesh>
-          <mesh position={[-2.14, 1.5, 0]}>
-            <cylinderGeometry args={[0.007, 0.007, 3.0, 8]} />
+          <mesh position={[-2.05, 1.5, 0]}>
+            <cylinderGeometry args={[0.006, 0.006, 3.0, 8]} />
             <meshBasicMaterial color="#272A32" />
           </mesh>
-          <mesh position={[2.14, 1.5, 0]}>
-            <cylinderGeometry args={[0.007, 0.007, 3.0, 8]} />
+          <mesh position={[2.05, 1.5, 0]}>
+            <cylinderGeometry args={[0.006, 0.006, 3.0, 8]} />
             <meshBasicMaterial color="#272A32" />
           </mesh>
         </group>
 
-        {/* Vrai sol miroir noir net collé exactement sous les pneus (y = 0, zéro espace) */}
-        <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 5.05]}>
-          <planeGeometry args={[32, 12]} />
-          <MeshReflectorMaterial
-            resolution={512}
-            mirror={0.9}
-            mixBlur={0.35}
-            blur={[100, 30]}
-            mixStrength={1.8}
-            roughness={0.14}
-            metalness={0.85}
+        {/* Simple plan horizontal semi-transparent noir (y = 0) par-dessus le reflet pour l'effet sol miroir noir */}
+        <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 4.9]} renderOrder={1}>
+          <planeGeometry args={[28, 12]} />
+          <meshStandardMaterial
             color="#050608"
-            depthScale={0.4}
-            minDepthThreshold={0.4}
-            maxDepthThreshold={1.4}
+            transparent
+            opacity={0.72}
+            roughness={0.2}
+            depthWrite={false}
           />
         </mesh>
       </group>
@@ -511,29 +539,25 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
 
   const envLightformers = useMemo(
     () => (
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={128} frames={1}>
         <group>
-          <mesh scale={25}>
-            <sphereGeometry args={[1, 16, 12]} />
-            <meshBasicMaterial color="#050608" side={THREE.BackSide} />
-          </mesh>
-          {/* Lightformer principal aligné exactement au-dessus de la voiture */}
+          {/* Fin Lightformer blanc au-dessus pour la ligne de reflet de la LED sur le toit et le capot */}
           <Lightformer
             form="rect"
             intensity={5.5}
-            scale={[5, 0.3, 1]}
+            scale={[5.2, 0.28, 1]}
             position={[1.15, 2.6, 0]}
             rotation={[Math.PI / 2, 0, 0]}
             color="#ffffff"
           />
-          {/* Second Lightformer latéral doux pour dessiner des lignes de reflets propres et nettes sur le capot, le toit et les portières noires */}
+          {/* Grand panneau blanc doux face au profil pour éclairer les jantes et les portières */}
           <Lightformer
             form="rect"
-            intensity={2.2}
-            scale={[5.5, 0.45, 1]}
-            position={[1.15, 1.35, 3.8]}
+            intensity={2.4}
+            scale={[7.5, 2.6, 1]}
+            position={[1.15, 1.15, 4.2]}
             rotation={[0, Math.PI, 0]}
-            color="#E8F0FF"
+            color="#ffffff"
           />
         </group>
       </Environment>
@@ -590,51 +614,73 @@ export function LandingHero({ active = true, onScrollToDemo }: LandingHeroProps)
       className={`${GeistSans.className} relative h-[300vh] w-full bg-[#050608] select-none`}
     >
       <div className="sticky top-0 h-screen w-full overflow-x-clip overflow-y-hidden bg-[#050608]">
-        {/* Très léger dégradé radial gris/bleu nuit derrière la voiture */}
+        {/* Décor de fond HTML/CSS pur (z-0) : halo radial gris-bleu doux derrière la voiture */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(46% 40% at 64% 50%, rgba(30, 41, 59, 0.24) 0%, rgba(15, 23, 42, 0.10) 48%, rgba(5, 6, 8, 0) 76%)",
+              "radial-gradient(ellipse at 65% 48%, rgba(255,255,255,0.12) 0%, rgba(10,12,16,0.95) 55%, #050608 100%)",
           }}
         />
 
-        {/* Grand texte FLEETSTUDIO en contour derrière la voiture (z-0, bas des lettres arrêté au niveau de la ligne de sol de la voiture) */}
+        {/* Grand texte FLEETSTUDIO en contour + reflet miroir CSS juste en dessous (z-0) */}
         <div
           ref={bgWordRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-[36%] z-0 flex justify-center overflow-hidden px-4 select-none"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
         >
-          <span
-            className="font-[family-name:var(--font-display)] uppercase text-[18vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none"
+          {/* Texte FLEETSTUDIO posé juste au-dessus de la ligne de sol */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[35.5%] flex justify-center overflow-hidden px-4 select-none">
+            <span
+              className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none"
+              style={{
+                color: "transparent",
+                WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.22)",
+              }}
+            >
+              FLEETSTUDIO
+            </span>
+          </div>
+
+          {/* Reflet miroir CSS de FLEETSTUDIO retourné verticalement sous la ligne de sol */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-[64.5%] flex justify-center overflow-hidden px-4 select-none"
             style={{
-              color: "transparent",
-              WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.22)",
+              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
+              WebkitMaskImage: "linear-gradient(to bottom, rgba(0,0,0,0.6), transparent 65%)",
             }}
           >
-            FLEETSTUDIO
-          </span>
+            <span
+              className="font-[family-name:var(--font-display)] uppercase text-[17vw] leading-none tracking-tight whitespace-nowrap select-none pointer-events-none scale-y-[-1] opacity-25"
+              style={{
+                color: "transparent",
+                WebkitTextStroke: "1.5px rgba(255, 255, 255, 0.22)",
+              }}
+            >
+              FLEETSTUDIO
+            </span>
+          </div>
         </div>
 
-        {/* CANVAS THREE.JS TRANSPARENT AU-DESSUS DU TEXTE FLEETSTUDIO (z-10) */}
+        {/* SCÈNE 3D ULTRA LÉGÈRE À FOND TRANSPARENT (z-10) */}
         <div className="pointer-events-none absolute inset-0 z-10">
           {mounted && heroVisible && active && (
             <Canvas
-              dpr={[1, 1.25]}
+              dpr={[1, 1.5]}
               shadows={false}
               frameloop={heroVisible && active ? "always" : "never"}
               camera={{ position: [0, 0.72, 6.65], fov: 32 }}
               gl={{
-                antialias: true,
                 alpha: true,
+                antialias: true,
                 powerPreference: "high-performance",
-                toneMapping: THREE.ACESFilmicToneMapping,
-                toneMappingExposure: 1.2,
               }}
             >
-              <ambientLight intensity={0.35} />
-              <hemisphereLight args={["#DCE6F7", "#050608", 0.45]} />
+              <ambientLight intensity={0.9} />
+              <hemisphereLight args={["#ffffff", "#1e222b", 1.2]} />
+              <directionalLight position={[-4, 4, 6]} intensity={2.6} color="#ffffff" />
+              <directionalLight position={[4, 5, -4]} intensity={1.8} color="#dce8ff" />
               {envLightformers}
               <Suspense fallback={null}>
                 <HeroScrollRig
