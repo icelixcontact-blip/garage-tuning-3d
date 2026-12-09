@@ -51,7 +51,7 @@ export function FleetStudioApp() {
   const [view, setView] = useState<"carousel" | "studio">("carousel");
   const [heroReady, setHeroReady] = useState<boolean>(false);
   const [prewarmStudio, setPrewarmStudio] = useState<boolean>(false);
-  const [studioReadyVehicleId, setStudioReadyVehicleId] = useState<string | null>(null);
+  const [studioReadyVehicles, setStudioReadyVehicles] = useState<Record<string, boolean>>({});
   const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
   const [sendingOnboardingWa, setSendingOnboardingWa] = useState(false);
 
@@ -109,26 +109,10 @@ export function FleetStudioApp() {
     }
   }, []);
 
-  // Véhicule synchronisé dans le configurateur préchauffé (différé 500ms sur les flèches pour 0 lag)
-  const [studioVehicleIndex, setStudioVehicleIndex] = useState<number>(activeIndex);
+  // Préchargement en arrière-plan des 3 fichiers .glb dès le montage initial (sans bloquer le 1er affichage)
   useEffect(() => {
-    if (view === "studio") {
-      setStudioVehicleIndex(activeIndex);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setStudioVehicleIndex(activeIndex);
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [activeIndex, view]);
-  const studioCar = FLEET[studioVehicleIndex] ?? activeCar;
-
-  // Préchargement différé des autres .glb et de StudioScene UNIQUEMENT après chargement de la 911 Hero
-  // (évite de saturer la bande passante et le décodeur Draco WASM au chargement initial)
-  useEffect(() => {
-    if (!heroReady) return;
     let cancelled = false;
-    const runPreload = () => {
+    const runGlbPreload = () => {
       if (cancelled) return;
       import("./studio/StudioScene").catch(() => {});
       import("./studio/VehicleModel")
@@ -137,11 +121,8 @@ export function FleetStudioApp() {
           for (const car of FLEET) {
             mod.preloadVehicleModel(car.modelPath);
           }
-          setPrewarmStudio(true);
         })
-        .catch(() => {
-          if (!cancelled) setPrewarmStudio(true);
-        });
+        .catch(() => {});
     };
 
     const win = window as Window & {
@@ -149,18 +130,29 @@ export function FleetStudioApp() {
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runPreload, { timeout: 2500 });
+      const idleId = win.requestIdleCallback(runGlbPreload, { timeout: 1200 });
       return () => {
         cancelled = true;
         win.cancelIdleCallback?.(idleId);
       };
     }
-    const timer = window.setTimeout(runPreload, 900);
+    const timer = window.setTimeout(runGlbPreload, 200);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [heroReady]);
+  }, []);
+
+  // Monte et préchauffe le Canvas du Configurateur 3D une seule fois en arrière-plan après le Hero
+  useEffect(() => {
+    if (prewarmStudio) return;
+    if (heroReady) {
+      const timer = window.setTimeout(() => setPrewarmStudio(true), 250);
+      return () => window.clearTimeout(timer);
+    }
+    const fallbackTimer = window.setTimeout(() => setPrewarmStudio(true), 2500);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [heroReady, prewarmStudio]);
 
   const stepCarousel = useCallback(
     (delta: number) => {
@@ -178,11 +170,10 @@ export function FleetStudioApp() {
 
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
-    setStudioVehicleIndex(activeIndex);
     setPaintId(activeCar.defaultPaint);
     setPrewarmStudio(true);
     setView("studio");
-  }, [view, activeCar, activeIndex]);
+  }, [view, activeCar]);
 
   const handleBackToCarousel = useCallback(() => {
     setView("carousel");
@@ -193,7 +184,9 @@ export function FleetStudioApp() {
   }, []);
 
   const handleSceneReady = useCallback((vehicleId: string) => {
-    setStudioReadyVehicleId(vehicleId);
+    setStudioReadyVehicles((prev) =>
+      prev[vehicleId] ? prev : { ...prev, [vehicleId]: true }
+    );
   }, []);
 
   const scrollToDemo = useCallback(() => {
@@ -292,7 +285,7 @@ export function FleetStudioApp() {
   const availableSwatches = PAINT_SWATCHES.filter((s) =>
     activeCar.colors.includes(s.id)
   );
-  const studioReady = studioReadyVehicleId === activeCar.id;
+  const studioReady = Boolean(studioReadyVehicles[activeCar.id]);
 
   const getCircularOffset = (idx: number, baseIdx: number) => {
     if (slotCount <= 1) return 0;
@@ -509,14 +502,22 @@ export function FleetStudioApp() {
       {/* FOOTER ULTRA-SOBRE SUR UNE LIGNE */}
       <LandingFooter locale={locale} onOpenLegal={setLegalModal} />
 
-      {/* CANVAS CONFIGURATEUR 3D MONTÉ UNIQUEMENT À L'OUVERTURE (jamais 2 Canvas actifs simultanément) */}
-      {view === "studio" && (
-        <div className="pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100">
+      {/* CANVAS CONFIGURATEUR 3D PERSISTANT (monté une seule fois, jamais détruit ni recréé) */}
+      {(prewarmStudio || view === "studio") && (
+        <div
+          aria-hidden={view !== "studio"}
+          className={
+            view === "studio"
+              ? "pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100"
+              : "pointer-events-none invisible fixed inset-0 -z-10 bg-[#050507] opacity-0"
+          }
+        >
           <StudioScene
             vehicle={activeCar}
+            vehicles={FLEET}
             paintId={paintId}
             headlightsOn={true}
-            active={true}
+            active={view === "studio"}
             onReady={handleSceneReady}
           />
         </div>

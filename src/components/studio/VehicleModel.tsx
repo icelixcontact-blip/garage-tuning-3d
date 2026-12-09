@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { FleetVehicle, PAINT_SWATCHES, PaintKey, PaintSwatch } from "@/lib/fleet";
@@ -9,8 +9,12 @@ import { FleetVehicle, PAINT_SWATCHES, PaintKey, PaintSwatch } from "@/lib/fleet
 interface VehicleModelProps {
   vehicle: FleetVehicle;
   paintId: PaintKey;
+  rimColor?: string;
+  caliperColor?: string;
   headlightsOn?: boolean;
   instantPaint?: boolean;
+  visible?: boolean;
+  onLoaded?: (vehicleId: string) => void;
 }
 
 function getBaseCoatParams(swatch: PaintSwatch) {
@@ -47,37 +51,23 @@ function createHeadlightFloorTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createHeadlightOpticHaloTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const half = size / 2;
-  const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
-  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
-  grad.addColorStop(0.28, "rgba(245, 250, 255, 0.72)");
-  grad.addColorStop(0.62, "rgba(220, 238, 255, 0.22)");
-  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function LoadedVehicle({
   vehicle,
   paintId,
+  rimColor,
+  caliperColor,
   headlightsOn = true,
-  instantPaint = false,
+  visible = true,
+  onLoaded,
 }: VehicleModelProps) {
   const { scene } = useGLTF(vehicle.modelPath, "/draco/");
   const { invalidate } = useThree();
 
   const bodyMatsRef = useRef<THREE.MeshPhysicalMaterial[]>([]);
+  const rimMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const caliperMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
   const drlMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
-  const targetColor = useMemo(() => new THREE.Color(), []);
+
   const floorBeamTex = useMemo(
     () => (typeof document !== "undefined" ? createHeadlightFloorTexture() : null),
     []
@@ -94,6 +84,7 @@ function LoadedVehicle({
     [paintId]
   );
 
+  // Clone et normalisation exécutés UNE SEULE FOIS par modèle (jamais au changement de couleur)
   const { cloned, normScale, normOffset, normRotY } = useMemo(() => {
     const root = scene.clone(true);
     root.updateMatrixWorld(true);
@@ -147,8 +138,11 @@ function LoadedVehicle({
     return { cloned: root, normScale: scale, normOffset: offset, normRotY: alignY };
   }, [scene, vehicle.id, vehicle.modelPath, vehicle.targetLength]);
 
+  // Initialisation unique des matériaux (jamais recréés au clic sur une couleur/option)
   useEffect(() => {
     const bodyMats: THREE.MeshPhysicalMaterial[] = [];
+    const rimMats: THREE.MeshStandardMaterial[] = [];
+    const caliperMats: THREE.MeshStandardMaterial[] = [];
     const drlMats: THREE.MeshStandardMaterial[] = [];
     const initialSwatch =
       PAINT_SWATCHES.find((p) => p.id === paintId) ?? PAINT_SWATCHES[0];
@@ -194,25 +188,23 @@ function LoadedVehicle({
         phys.map = null;
         phys.metalnessMap = null;
         phys.roughnessMap = null;
-        phys.needsUpdate = true;
         obj.material = phys;
         bodyMats.push(phys);
         return;
       }
 
-      // 1b. Étriers de frein Porsche 911 (PaletteMaterial010 / caliper_color_0) en noir
+      // 1b. Étriers de frein (Porsche 911 / Golf / M4)
       if (
         matName === "palettematerial010" ||
-        meshName.includes("caliper_color")
+        meshName.includes("caliper_color") ||
+        meshName.includes("caliper")
       ) {
-        const caliperMat = new THREE.MeshStandardMaterial({
-          name: origMat.name || "PaletteMaterial010",
-          color: new THREE.Color("#111111"),
-          roughness: 0.35,
-          metalness: 0.3,
-        });
-        caliperMat.needsUpdate = true;
+        const caliperMat = origMat.clone();
+        caliperMat.color.set(caliperColor ?? "#111111");
+        caliperMat.roughness = 0.35;
+        caliperMat.metalness = 0.3;
         obj.material = caliperMat;
+        caliperMats.push(caliperMat);
         return;
       }
 
@@ -280,11 +272,8 @@ function LoadedVehicle({
 
       // 3b. Golf 8 R : grille/radiateur intérieur derrière le pare-chocs avant en noir mat
       if (meshName.includes("grilleinterior")) {
-        obj.material = new THREE.MeshStandardMaterial({
-          color: new THREE.Color("#090A0C"),
-          metalness: 0.12,
-          roughness: 0.92,
-          envMapIntensity: 0.35,
+        obj.material = new THREE.MeshBasicMaterial({
+          color: new THREE.Color("#020203"),
         });
         return;
       }
@@ -316,21 +305,24 @@ function LoadedVehicle({
         mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
         mat.emissive = new THREE.Color("#FFFFFF");
         mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
-        mat.needsUpdate = true;
         drlMats.push(mat);
         obj.material = mat;
         return;
       }
 
+      // 5. Jantes
       if (matName === "material_753" || meshName.startsWith("rim")) {
-        mat.color.set("#16171B");
+        mat.color.set(rimColor ?? "#16171B");
         mat.metalness = 0.88;
         mat.roughness = 0.24;
         mat.envMapIntensity = 1.45;
+        rimMats.push(mat);
       } else if (meshName.includes("rim_")) {
+        if (rimColor) mat.color.set(rimColor);
         mat.metalness = 0.82;
         mat.roughness = 0.24;
         mat.envMapIntensity = 1.45;
+        rimMats.push(mat);
       } else if (matName === "material_773") {
         mat.color.set("#3F3F46");
         mat.metalness = 0.75;
@@ -344,45 +336,56 @@ function LoadedVehicle({
     });
 
     bodyMatsRef.current = bodyMats;
+    rimMatsRef.current = rimMats;
+    caliperMatsRef.current = caliperMats;
     drlMatsRef.current = drlMats;
+
+    onLoaded?.(vehicle.id);
+    invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloned]);
 
+  // Changement de peinture INSTANTANÉ sur les matériaux existants (sans recréer ni recompiler)
   useEffect(() => {
+    if (!visible) return;
     const targetCoat = getBaseCoatParams(swatch);
     for (const mat of bodyMatsRef.current) {
-      if (instantPaint) {
-        mat.color.set(swatch.hex);
-        mat.metalness = targetCoat.metalness;
-        mat.roughness = targetCoat.roughness;
-      }
-      mat.needsUpdate = true;
+      mat.color.set(swatch.hex);
+      mat.metalness = targetCoat.metalness;
+      mat.roughness = targetCoat.roughness;
     }
     invalidate();
-  }, [swatch, instantPaint, invalidate]);
+  }, [swatch, visible, invalidate]);
 
+  // Changement de couleur des jantes INSTANTANÉ sur les matériaux existants
+  useEffect(() => {
+    if (!visible || !rimColor) return;
+    for (const mat of rimMatsRef.current) {
+      mat.color.set(rimColor);
+    }
+    invalidate();
+  }, [rimColor, visible, invalidate]);
+
+  // Changement de couleur des étriers INSTANTANÉ sur les matériaux existants
+  useEffect(() => {
+    if (!visible || !caliperColor) return;
+    for (const mat of caliperMatsRef.current) {
+      mat.color.set(caliperColor);
+    }
+    invalidate();
+  }, [caliperColor, visible, invalidate]);
+
+  // Changement des DRL INSTANTANÉ sur les matériaux existants
   useEffect(() => {
     for (const mat of drlMatsRef.current) {
       mat.color.set(headlightsOn ? "#FFFFFF" : "#141518");
       mat.emissiveIntensity = headlightsOn ? 4.5 : 0.0;
-      mat.needsUpdate = true;
     }
     invalidate();
   }, [headlightsOn, invalidate]);
 
-  useFrame((_, delta) => {
-    targetColor.set(swatch.hex);
-    const targetCoat = getBaseCoatParams(swatch);
-    const t = instantPaint ? 1 : 1 - Math.exp(-7.5 * delta);
-    for (const mat of bodyMatsRef.current) {
-      mat.color.lerp(targetColor, t);
-      mat.metalness = THREE.MathUtils.lerp(mat.metalness, targetCoat.metalness, t);
-      mat.roughness = THREE.MathUtils.lerp(mat.roughness, targetCoat.roughness, t);
-    }
-  });
-
   return (
-    <group>
+    <group visible={visible}>
       <group position={normOffset} rotation={[0, normRotY, 0]} scale={normScale}>
         <primitive object={cloned} />
       </group>
@@ -399,7 +402,7 @@ function LoadedVehicle({
             <meshBasicMaterial
               map={floorBeamTex}
               transparent
-              opacity={0.75}
+              opacity={0.16}
               depthWrite={false}
               blending={THREE.AdditiveBlending}
             />
@@ -413,23 +416,11 @@ function LoadedVehicle({
             <meshBasicMaterial
               map={floorBeamTex}
               transparent
-              opacity={0.75}
+              opacity={0.16}
               depthWrite={false}
               blending={THREE.AdditiveBlending}
             />
           </mesh>
-          <pointLight
-            position={[0.64, 0.48, 2.35]}
-            intensity={3.2}
-            distance={2.6}
-            color="#FFFFFF"
-          />
-          <pointLight
-            position={[-0.64, 0.48, 2.35]}
-            intensity={3.2}
-            distance={2.6}
-            color="#FFFFFF"
-          />
         </>
       )}
     </group>

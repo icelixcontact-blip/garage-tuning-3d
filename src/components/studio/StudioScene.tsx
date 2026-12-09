@@ -8,12 +8,13 @@ import {
   Lightformer,
   MeshReflectorMaterial,
   OrbitControls,
+  Preload,
 } from "@react-three/drei";
 import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { FleetVehicle, PaintKey } from "@/lib/fleet";
+import { FLEET, FleetVehicle, PaintKey } from "@/lib/fleet";
 import { VehicleModel } from "./VehicleModel";
 
 // Caméra showroom à hauteur d'œil naturel, droite de face
@@ -51,7 +52,7 @@ function createFloorAlphaTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Texture procédurale haute résolution (1024x1024) de béton ciré / asphalte sombre
+ * Texture procédurale haute résolution de béton ciré / asphalte sombre
  * avec grain minéral, normalMap Sobel et roughnessMap.
  */
 let cachedConcreteTextures: {
@@ -366,20 +367,38 @@ function HeadlightFloorBeams({ enabled }: { enabled: boolean }) {
   );
 }
 
+/**
+ * Force un rendu immédiat quand le véhicule actif, la peinture ou la visibilité du configurateur change.
+ */
+function CanvasInvalidator({
+  active,
+  vehicleId,
+  paintId,
+}: {
+  active: boolean;
+  vehicleId: string;
+  paintId: PaintKey;
+}) {
+  const { invalidate } = useThree();
+  useEffect(() => {
+    invalidate();
+  }, [active, vehicleId, paintId, invalidate]);
+  return null;
+}
+
 function FirstFrameNotifier({
   vehicleId,
-  headlightsOn,
   floorOnly,
   onMeshesMounted,
   onReady,
 }: {
   vehicleId: string;
-  headlightsOn: boolean;
   floorOnly: boolean;
   onMeshesMounted: () => void;
   onReady: (id: string) => void;
 }) {
-  const { scene } = useThree();
+  const { scene, invalidate } = useThree();
+  const readyIdsRef = useRef<Set<string>>(new Set());
   const stateRef = useRef({
     vehicleId,
     mountedSent: false,
@@ -388,13 +407,27 @@ function FirstFrameNotifier({
   });
 
   useEffect(() => {
+    if (readyIdsRef.current.has(vehicleId)) {
+      stateRef.current = {
+        vehicleId,
+        mountedSent: true,
+        frames: 2,
+        notified: true,
+      };
+      onMeshesMounted();
+      onReady(vehicleId);
+      invalidate();
+      return;
+    }
+
     stateRef.current = {
       vehicleId,
       mountedSent: false,
       frames: 0,
       notified: false,
     };
-  }, [vehicleId]);
+    invalidate();
+  }, [vehicleId, onMeshesMounted, onReady, invalidate]);
 
   useFrame(() => {
     const st = stateRef.current;
@@ -402,54 +435,10 @@ function FirstFrameNotifier({
 
     const root = scene.getObjectByName(`vehicle-root-${vehicleId}`);
     let hasMesh = floorOnly;
-    if (root) {
+    if (root && !hasMesh) {
       root.traverse((obj) => {
-        // Tempère les 2 pointLights internes de VehicleModel pour éviter les ronds blancs brûlés au sol
-        if (obj instanceof THREE.PointLight) {
-          obj.intensity = 0;
-        }
         if (obj instanceof THREE.Mesh) {
           hasMesh = true;
-          const name = obj.name.toLowerCase();
-
-          // Tempère les 2 halos floorBeamTex internes de VehicleModel
-          if (
-            obj.renderOrder === 2 &&
-            obj.material instanceof THREE.MeshBasicMaterial &&
-            obj.material.blending === THREE.AdditiveBlending
-          ) {
-            obj.material.opacity = 0.16;
-          }
-
-          // Assombrit en noir mat l'intérieur du pare-chocs/radiateur de la Golf 8 R
-          if (vehicleId === "golf-8-r" && name.includes("grilleinterior")) {
-            obj.material = new THREE.MeshBasicMaterial({
-              color: new THREE.Color("#020203"),
-            });
-          }
-
-          // Garde le verre clair des phares transparent et l'émissif éteint quand headlightsOn=false
-          if (!headlightsOn && obj.material) {
-            const mat = obj.material as THREE.MeshStandardMaterial;
-            const matName = (mat.name || "").toLowerCase();
-            const isGolfDrl =
-              name.includes("ext_lights_glow") ||
-              name.includes("ext_lights_steeringwheel_grip") ||
-              name.includes("ext_lights_chrome_squares") ||
-              name.includes("chrome_reflector") ||
-              (name.includes("ext_lights") &&
-                (matName === "glow" || matName === "light" || matName === "blue"));
-            const isM4Drl =
-              (name.startsWith("headlight") || name.startsWith("glsslight")) &&
-              (matName === "material_701" ||
-                matName === "material_716" ||
-                matName === "material_708");
-            if (isGolfDrl || isM4Drl) {
-              mat.color.set("#181A20");
-              if (mat.emissive) mat.emissiveIntensity = 0;
-              mat.envMapIntensity = 0.25;
-            }
-          }
         }
       });
     }
@@ -462,8 +451,9 @@ function FirstFrameNotifier({
     }
 
     st.frames += 1;
-    if (st.frames >= 4) {
+    if (st.frames >= 2) {
       st.notified = true;
+      readyIdsRef.current.add(vehicleId);
       const readyId = vehicleId;
       requestAnimationFrame(() => {
         onReady(readyId);
@@ -677,7 +667,10 @@ function StudioEnvironment({
 
 interface StudioSceneProps {
   vehicle: FleetVehicle;
+  vehicles?: FleetVehicle[];
   paintId: PaintKey;
+  rimColor?: string;
+  caliperColor?: string;
   headlightsOn?: boolean;
   staticFront?: boolean;
   cameraPreset?: CameraPreset;
@@ -690,7 +683,10 @@ interface StudioSceneProps {
 
 export function StudioScene({
   vehicle,
+  vehicles = FLEET,
   paintId,
+  rimColor,
+  caliperColor,
   headlightsOn = true,
   staticFront = false,
   cameraPreset = "front",
@@ -700,13 +696,11 @@ export function StudioScene({
   active = true,
   onReady,
 }: StudioSceneProps) {
-  const [sceneReady, setSceneReady] = useState(false);
+  const [readyIds, setReadyIds] = useState<Record<string, boolean>>({});
   const [meshesMounted, setMeshesMounted] = useState(false);
+  const [loadedModelCount, setLoadedModelCount] = useState(0);
 
-  useEffect(() => {
-    setSceneReady(false);
-    setMeshesMounted(false);
-  }, [vehicle.id]);
+  const sceneReady = Boolean(readyIds[vehicle.id]);
 
   const handleMeshesMounted = useCallback(() => {
     setMeshesMounted(true);
@@ -714,11 +708,15 @@ export function StudioScene({
 
   const handleInternalReady = useCallback(
     (id: string) => {
-      setSceneReady(true);
+      setReadyIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
       onReady?.(id);
     },
     [onReady]
   );
+
+  const handleModelLoaded = useCallback(() => {
+    setLoadedModelCount((c) => c + 1);
+  }, []);
 
   // Perspective droite de face : toutes les voitures ont rotation Y = 0,
   // les voitures latérales sont décalées à x = ±3.1, z = -0.6 vues depuis [0, 1.45, 5.8]
@@ -809,21 +807,31 @@ export function StudioScene({
 
         <StudioEnvironment headlightsOn={headlightsOn} dimMood={dimMood} />
 
-        {!floorOnly && (
-          <group
-            name={`vehicle-root-${vehicle.id}`}
-            position={vehicleWorldPos}
-            rotation={[0, 0, 0]}
-          >
-            <VehicleModel
-              key={vehicle.id}
-              vehicle={vehicle}
-              paintId={paintId}
-              headlightsOn={headlightsOn}
-              instantPaint={staticFront || !active}
-            />
-          </group>
-        )}
+        {/* Les 3 modèles sont montés UNE SEULE FOIS et basculés via visible={car.id === vehicle.id} */}
+        {!floorOnly &&
+          vehicles.map((car) => {
+            const isActiveCar = car.id === vehicle.id;
+            return (
+              <group
+                key={car.id}
+                name={`vehicle-root-${car.id}`}
+                position={vehicleWorldPos}
+                rotation={[0, 0, 0]}
+                visible={isActiveCar}
+              >
+                <VehicleModel
+                  vehicle={car}
+                  paintId={isActiveCar ? paintId : car.defaultPaint}
+                  rimColor={isActiveCar ? rimColor : undefined}
+                  caliperColor={isActiveCar ? caliperColor : undefined}
+                  headlightsOn={headlightsOn}
+                  instantPaint={true}
+                  visible={isActiveCar}
+                  onLoaded={handleModelLoaded}
+                />
+              </group>
+            );
+          })}
 
         {!floorOnly && (
           <HeadlightFloorBeams
@@ -874,14 +882,22 @@ export function StudioScene({
           </>
         )}
 
+        <CanvasInvalidator
+          active={active}
+          vehicleId={vehicle.id}
+          paintId={paintId}
+        />
+
         <FirstFrameNotifier
           vehicleId={vehicle.id}
-          headlightsOn={headlightsOn}
           floorOnly={floorOnly}
           onMeshesMounted={handleMeshesMounted}
           onReady={handleInternalReady}
         />
         <StudioCameraRig staticFront={staticFront} active={active} />
+
+        {/* Précompilation des shaders WebGL pour tous les modèles (y compris visible=false) */}
+        <Preload all key={loadedModelCount} />
 
         <EffectComposer multisampling={4}>
           <Bloom
