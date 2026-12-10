@@ -1,13 +1,19 @@
 ﻿"use client";
 
-import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GeistSans } from "geist/font/sans";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
-import * as THREE from "three";
 import { FleetLogo } from "./FleetLogo";
-import { HeroCar911 } from "./HeroCar911";
 import { COPY, Locale } from "@/lib/i18n";
+
+const HeroCanvas3D = dynamic(
+  () => import("./HeroCanvas3D").then((m) => m.HeroCanvas3D),
+  { ssr: false, loading: () => null }
+);
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
 
 interface LandingNavbarProps {
   locale: Locale;
@@ -89,42 +95,8 @@ interface LandingHeroProps {
   onHeroReady?: () => void;
 }
 
-function createNeonGlowTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 64;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, w, h);
-
-  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
-  vGrad.addColorStop(0.0, "rgba(215, 234, 255, 0.0)");
-  vGrad.addColorStop(0.24, "rgba(215, 234, 255, 0.07)");
-  vGrad.addColorStop(0.42, "rgba(235, 246, 255, 0.34)");
-  vGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.72)");
-  vGrad.addColorStop(0.58, "rgba(235, 246, 255, 0.34)");
-  vGrad.addColorStop(0.76, "rgba(215, 234, 255, 0.07)");
-  vGrad.addColorStop(1.0, "rgba(215, 234, 255, 0.0)");
-  ctx.fillStyle = vGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.globalCompositeOperation = "destination-in";
-  const hGrad = ctx.createLinearGradient(0, 0, w, 0);
-  hGrad.addColorStop(0.0, "rgba(0,0,0,0)");
-  hGrad.addColorStop(0.07, "rgba(0,0,0,0.92)");
-  hGrad.addColorStop(0.93, "rgba(0,0,0,0.92)");
-  hGrad.addColorStop(1.0, "rgba(0,0,0,0)");
-  ctx.fillStyle = hGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function smoothStepRange(value: number, edge0: number, edge1: number): number {
-  const t = THREE.MathUtils.clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
@@ -175,396 +147,6 @@ function applyHeroOverlays(p: number, refs: HeroOverlayRefs) {
     refs.step3Ref.current.style.transform = `translate3d(0, ${((1 - op3) * 14).toFixed(1)}px, 0)`;
     refs.step3Ref.current.style.pointerEvents = op3 > 0.45 ? "auto" : "none";
   }
-}
-
-function computeRigTargets(p: number, isDesktop: boolean) {
-  const t12 = smoothStepRange(p, 0.16, 0.48);
-  const t23 = smoothStepRange(p, 0.56, 0.88);
-
-  const stage1X = isDesktop ? 1.15 : 0.0;
-  const stage1Y = -0.34;
-  const stage1Z = 0.0;
-
-  const stage2X = isDesktop ? 1.18 : 0.0;
-  const stage2Y = -0.18;
-  const stage2Z = 0.25;
-
-  const stage3X = 0.0;
-  const stage3Y = 0.0;
-  const stage3Z = 0.0;
-
-  const targetCarX = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(stage1X, stage2X, t12),
-    stage3X,
-    t23
-  );
-  const targetCarY = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(stage1Y, stage2Y, t12),
-    stage3Y,
-    t23
-  );
-  const targetCarZ = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(stage1Z, stage2Z, t12),
-    stage3Z,
-    t23
-  );
-
-  const targetRotY = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(-Math.PI / 2, -0.58, t12),
-    0.0,
-    t23
-  );
-
-  const cam1Z = isDesktop ? 6.65 : 7.2;
-  const cam2Z = isDesktop ? 5.75 : 6.8;
-  const cam3Y = isDesktop ? 7.65 : 8.75;
-
-  const targetCamX = 0.0;
-  const targetCamY = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(0.72, 1.15, t12),
-    cam3Y,
-    t23
-  );
-  const targetCamZ = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(cam1Z, cam2Z, t12),
-    0.36,
-    t23
-  );
-  const targetLookY = THREE.MathUtils.lerp(
-    THREE.MathUtils.lerp(0.22, 0.26, t12),
-    0.0,
-    t23
-  );
-
-  return {
-    targetCarX,
-    targetCarY,
-    targetCarZ,
-    targetRotY,
-    targetCamX,
-    targetCamY,
-    targetCamZ,
-    targetLookY,
-  };
-}
-
-interface HeroScrollRigProps {
-  scrollProgressRef: React.MutableRefObject<number>;
-  step1Ref: React.RefObject<HTMLDivElement | null>;
-  step2Ref: React.RefObject<HTMLDivElement | null>;
-  step3Ref: React.RefObject<HTMLDivElement | null>;
-  bgWordRef: React.RefObject<HTMLDivElement | null>;
-  onHeroReady?: () => void;
-}
-
-function HeroScrollRig({
-  scrollProgressRef,
-  step1Ref,
-  step2Ref,
-  step3Ref,
-  bgWordRef,
-  onHeroReady,
-}: HeroScrollRigProps) {
-  const { camera, size } = useThree();
-  const isDesktop = size.width >= 900;
-
-  const animatedGroupRef = useRef<THREE.Group>(null);
-  const studioRigGroupRef = useRef<THREE.Group>(null);
-  const ledFixtureGroupRef = useRef<THREE.Group>(null);
-  const floorMeshRef = useRef<THREE.Mesh>(null);
-  const normalizedGroupRef = useRef<THREE.Group>(null);
-  const carRef = useRef<THREE.Group>(null);
-  const reflectionGroupRef = useRef<THREE.Group>(null);
-  const reflectionNormalizedGroupRef = useRef<THREE.Group>(null);
-  const reflectionCarRef = useRef<THREE.Group>(null);
-
-  const neonGlowTex = useMemo(
-    () => (typeof document !== "undefined" ? createNeonGlowTexture() : null),
-    []
-  );
-
-  useEffect(() => {
-    return () => {
-      neonGlowTex?.dispose();
-    };
-  }, [neonGlowTex]);
-
-  const dampedProgressRef = useRef(scrollProgressRef.current);
-  const currentCamPos = useRef(new THREE.Vector3(0, 0.72, isDesktop ? 6.65 : 7.2));
-  const currentLookAt = useRef(new THREE.Vector3(0, 0.22, 0));
-
-  // Normalise automatiquement l'échelle, le centrage au sol (y = 0 exactement sous les pneus) et la pose initiale
-  useLayoutEffect(() => {
-    const hideHeadlightHalos = (root: THREE.Object3D | null) => {
-      if (!root) return;
-      root.traverse((obj) => {
-        if (obj instanceof THREE.Sprite) {
-          obj.visible = false;
-        }
-      });
-    };
-
-    const car = carRef.current;
-    const norm = normalizedGroupRef.current;
-    const reflNorm = reflectionNormalizedGroupRef.current;
-    hideHeadlightHalos(car);
-    hideHeadlightHalos(reflectionCarRef.current);
-
-    if (car && norm) {
-      norm.position.set(0, 0, 0);
-      norm.rotation.set(0, 0, 0);
-      norm.scale.setScalar(1);
-      car.updateMatrixWorld(true);
-
-      const box = new THREE.Box3().setFromObject(car);
-      if (!box.isEmpty()) {
-        const boxSize = new THREE.Vector3();
-        const boxCenter = new THREE.Vector3();
-        box.getSize(boxSize);
-        box.getCenter(boxCenter);
-
-        const maxDim = Math.max(boxSize.x, boxSize.y, boxSize.z) || 1;
-        const targetLength = 4.35;
-        const scale = targetLength / maxDim;
-
-        // Si le modèle a son axe longitudinal sur X plutôt que Z, on l'aligne sur Z
-        const alignY = boxSize.x > boxSize.z ? Math.PI / 2 : 0;
-
-        norm.scale.setScalar(scale);
-        norm.rotation.set(0, alignY, 0);
-
-        if (alignY !== 0) {
-          norm.position.set(
-            -boxCenter.z * scale,
-            -box.min.y * scale,
-            boxCenter.x * scale
-          );
-        } else {
-          norm.position.set(
-            -boxCenter.x * scale,
-            -box.min.y * scale,
-            -boxCenter.z * scale
-          );
-        }
-
-        if (reflNorm) {
-          reflNorm.scale.copy(norm.scale);
-          reflNorm.rotation.copy(norm.rotation);
-          reflNorm.position.copy(norm.position);
-        }
-      }
-    }
-
-    const initialP = scrollProgressRef.current;
-    dampedProgressRef.current = initialP;
-    const init = computeRigTargets(initialP, isDesktop);
-    if (animatedGroupRef.current) {
-      animatedGroupRef.current.position.set(init.targetCarX, init.targetCarY, init.targetCarZ);
-      animatedGroupRef.current.rotation.y = init.targetRotY;
-    }
-    if (studioRigGroupRef.current) {
-      studioRigGroupRef.current.position.set(init.targetCarX, init.targetCarY, init.targetCarZ);
-    }
-    currentCamPos.current.set(init.targetCamX, init.targetCamY, init.targetCamZ);
-    currentLookAt.current.set(0, init.targetLookY, 0);
-    camera.position.copy(currentCamPos.current);
-    camera.lookAt(currentLookAt.current);
-  }, [camera, isDesktop, scrollProgressRef]);
-
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.1);
-    const rawP = scrollProgressRef.current;
-    const p = THREE.MathUtils.damp(dampedProgressRef.current, rawP, 6.5, dt);
-    dampedProgressRef.current = p;
-
-    const {
-      targetCarX,
-      targetCarY,
-      targetCarZ,
-      targetRotY,
-      targetCamX,
-      targetCamY,
-      targetCamZ,
-      targetLookY,
-    } = computeRigTargets(p, isDesktop);
-
-    if (animatedGroupRef.current) {
-      animatedGroupRef.current.position.x = THREE.MathUtils.damp(
-        animatedGroupRef.current.position.x,
-        targetCarX,
-        7.5,
-        dt
-      );
-      animatedGroupRef.current.position.y = THREE.MathUtils.damp(
-        animatedGroupRef.current.position.y,
-        targetCarY,
-        7.5,
-        dt
-      );
-      animatedGroupRef.current.position.z = THREE.MathUtils.damp(
-        animatedGroupRef.current.position.z,
-        targetCarZ,
-        7.5,
-        dt
-      );
-      animatedGroupRef.current.rotation.y = THREE.MathUtils.damp(
-        animatedGroupRef.current.rotation.y,
-        targetRotY,
-        7.5,
-        dt
-      );
-      if (studioRigGroupRef.current) {
-        studioRigGroupRef.current.position.copy(animatedGroupRef.current.position);
-      }
-    }
-
-    const t12 = smoothStepRange(p, 0.16, 0.48);
-    const t23 = smoothStepRange(p, 0.56, 0.88);
-
-    if (ledFixtureGroupRef.current) {
-      ledFixtureGroupRef.current.position.y = THREE.MathUtils.lerp(1.96, 4.6, t23);
-      ledFixtureGroupRef.current.visible = t23 < 0.65;
-    }
-
-    if (reflectionGroupRef.current) {
-      reflectionGroupRef.current.visible = t23 < 0.7;
-    }
-
-    if (floorMeshRef.current) {
-      floorMeshRef.current.position.z = THREE.MathUtils.lerp(4.9, 0.0, t12);
-    }
-
-    currentCamPos.current.x = THREE.MathUtils.damp(
-      currentCamPos.current.x,
-      targetCamX,
-      7.5,
-      dt
-    );
-    currentCamPos.current.y = THREE.MathUtils.damp(
-      currentCamPos.current.y,
-      targetCamY,
-      7.5,
-      dt
-    );
-    currentCamPos.current.z = THREE.MathUtils.damp(
-      currentCamPos.current.z,
-      targetCamZ,
-      7.5,
-      dt
-    );
-
-    currentLookAt.current.set(
-      0,
-      THREE.MathUtils.damp(currentLookAt.current.y, targetLookY, 7.5, dt),
-      0
-    );
-
-    camera.position.copy(currentCamPos.current);
-    camera.lookAt(currentLookAt.current);
-
-    applyHeroOverlays(p, {
-      step1Ref,
-      step2Ref,
-      step3Ref,
-      bgWordRef,
-    });
-  });
-
-  return (
-    <>
-      <group ref={animatedGroupRef} position={[1.15, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        {/* Voiture 3D principale posée sur y = 0 */}
-        <group ref={normalizedGroupRef}>
-          <HeroCar911 ref={carRef} onLoaded={onHeroReady} />
-        </group>
-
-        {/* Reflet miroir léger (sans lag) : modèle dupliqué retourné pneu contre pneu sous y = 0 */}
-        <group ref={reflectionGroupRef} scale={[1, -1, 1]}>
-          <group ref={reflectionNormalizedGroupRef}>
-            <HeroCar911 ref={reflectionCarRef} isReflection />
-          </group>
-        </group>
-      </group>
-
-      {/* Barre LED 3D suspendue + simple plan semi-transparent noir au niveau du sol (y = 0) */}
-      <group ref={studioRigGroupRef} position={[1.15, -0.34, 0]}>
-        {/* Rampe LED studio suspendue : rail supérieur métallique sombre + double tube néon blanc + jonction centrale + 3 câbles verticaux */}
-        <group ref={ledFixtureGroupRef} position={[0, 1.96, 0]}>
-          {/* Rail supérieur métallique gris-anthracite au-dessus du tube */}
-          <mesh position={[0, 0.024, 0]}>
-            <boxGeometry args={[4.42, 0.024, 0.052]} />
-            <meshStandardMaterial color="#2b313c" metalness={0.8} roughness={0.28} />
-          </mesh>
-          {/* Tube LED blanc vif gauche */}
-          <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
-            <meshBasicMaterial color="#ffffff" toneMapped={false} />
-          </mesh>
-          {/* Tube LED blanc vif droit */}
-          <mesh position={[1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
-            <meshBasicMaterial color="#ffffff" toneMapped={false} />
-          </mesh>
-          {/* Bague de jonction centrale + embouts gauche/droite */}
-          <mesh position={[0, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.025, 0.025, 0.045, 12]} />
-            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
-          </mesh>
-          <mesh position={[-2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
-            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
-          </mesh>
-          <mesh position={[2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
-            <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
-          </mesh>
-          {/* Halo lumineux doux à bords 100 % fondus (sans cylindre visible autour du tube) */}
-          {neonGlowTex && (
-            <mesh position={[0, 0, 0.025]} renderOrder={2}>
-              <planeGeometry args={[4.68, 0.34]} />
-              <meshBasicMaterial
-                map={neonGlowTex}
-                color="#e8f3ff"
-                transparent
-                opacity={0.52}
-                blending={THREE.AdditiveBlending}
-                depthWrite={false}
-                toneMapped={false}
-              />
-            </mesh>
-          )}
-          {/* 3 fins câbles de suspension verticaux (gauche, centre, droite) */}
-          <mesh position={[-2.06, 1.52, 0]}>
-            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
-            <meshBasicMaterial color="#323844" />
-          </mesh>
-          <mesh position={[0, 1.52, 0]}>
-            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
-            <meshBasicMaterial color="#323844" />
-          </mesh>
-          <mesh position={[2.06, 1.52, 0]}>
-            <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
-            <meshBasicMaterial color="#323844" />
-          </mesh>
-        </group>
-
-        {/* Sol miroir noir laqué ultra-brillant (y = 0) laissant ressortir un reflet net et lumineux */}
-        <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 4.9]} renderOrder={1}>
-          <planeGeometry args={[28, 12]} />
-          <meshPhysicalMaterial
-            color="#020305"
-            transparent
-            opacity={0.28}
-            roughness={0.04}
-            metalness={0.25}
-            clearcoat={1.0}
-            clearcoatRoughness={0.03}
-            depthWrite={false}
-          />
-        </mesh>
-      </group>
-    </>
-  );
 }
 
 const STEP2_BADGES = [
@@ -635,39 +217,14 @@ export function LandingHero({
 
   const [heroVisible, setHeroVisible] = useState(true);
 
-  const envLightformers = useMemo(
-    () => (
-      <Environment resolution={128} frames={1}>
-        <group>
-          <Lightformer
-            form="rect"
-            intensity={14.5}
-            scale={[6.4, 0.38, 1]}
-            position={[1.15, 2.28, 0.32]}
-            rotation={[Math.PI / 2 - 0.14, 0, 0]}
-            color="#ffffff"
-          />
-          <Lightformer
-            form="rect"
-            intensity={9.8}
-            scale={[6.4, 0.38, 1]}
-            position={[1.15, 1.32, 2.85]}
-            rotation={[0.36, Math.PI, 0]}
-            color="#f6f9ff"
-          />
-          <Lightformer
-            form="rect"
-            intensity={4.5}
-            scale={[6.4, 0.58, 1]}
-            position={[1.15, 0.36, 3.85]}
-            rotation={[0, Math.PI, 0]}
-            color="#ffffff"
-          />
-        </group>
-      </Environment>
-    ),
-    []
-  );
+  const syncOverlays = useCallback((p: number) => {
+    applyHeroOverlays(p, {
+      step1Ref,
+      step2Ref,
+      step3Ref,
+      bgWordRef,
+    });
+  }, []);
 
   useEffect(() => {
     const updateProgress = () => {
@@ -675,7 +232,7 @@ export function LandingHero({
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const scrollable = Math.max(1, rect.height - window.innerHeight);
-      const nextP = THREE.MathUtils.clamp(-rect.top / scrollable, 0, 1);
+      const nextP = clamp(-rect.top / scrollable, 0, 1);
       scrollProgressRef.current = nextP;
       applyHeroOverlays(nextP, {
         step1Ref,
@@ -900,37 +457,16 @@ export function LandingHero({
           </div>
         </div>
 
-        {/* SCÈNE 3D ULTRA LÉGÈRE À FOND TRANSPARENT (z-10) */}
+        {/* SCÈNE 3D ULTRA LÉGÈRE CHARGÉE EN ASYNCHRONE (z-10, sans jamais bloquer le 1er affichage) */}
         <div className="pointer-events-none absolute inset-0 z-10">
           {active && (
-            <Canvas
-              dpr={[1, 1.5]}
-              shadows={false}
-              frameloop={heroVisible && active ? "always" : "never"}
-              camera={{ position: [0, 0.72, 6.65], fov: 32 }}
-              gl={{
-                alpha: true,
-                antialias: true,
-                powerPreference: "high-performance",
-              }}
-            >
-              <ambientLight intensity={1.05} />
-              <hemisphereLight args={["#ffffff", "#1e222b", 1.45]} />
-              <directionalLight position={[-4, 4, 6]} intensity={3.1} color="#ffffff" />
-              <directionalLight position={[4, 5, -4]} intensity={2.2} color="#dce8ff" />
-              <directionalLight position={[1.15, 4, 2]} intensity={3.8} color="#eef5ff" />
-              {envLightformers}
-              <Suspense fallback={null}>
-                <HeroScrollRig
-                  scrollProgressRef={scrollProgressRef}
-                  step1Ref={step1Ref}
-                  step2Ref={step2Ref}
-                  step3Ref={step3Ref}
-                  bgWordRef={bgWordRef}
-                  onHeroReady={onHeroReady}
-                />
-              </Suspense>
-            </Canvas>
+            <HeroCanvas3D
+              active={active}
+              heroVisible={heroVisible}
+              scrollProgressRef={scrollProgressRef}
+              onSyncOverlays={syncOverlays}
+              onHeroReady={onHeroReady}
+            />
           )}
         </div>
 

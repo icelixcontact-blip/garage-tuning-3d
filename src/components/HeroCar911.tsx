@@ -246,6 +246,51 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
   return cachedHeroMaterials;
 }
 
+export interface WheelSpinTarget {
+  name: string;
+  nodes: THREE.Object3D[];
+  direction: 1 | -1;
+  worldRadius: number;
+}
+
+/**
+ * Repère les 4 roues indépendantes (pneu + jante, sans l'étrier de frein)
+ * et calcule leur rayon exact en unités monde après normalisation du modèle.
+ */
+export function collectPorscheWheels(root: THREE.Object3D | null): WheelSpinTarget[] {
+  if (!root) return [];
+  root.updateMatrixWorld(true);
+  const wheels: WheelSpinTarget[] = [];
+  const tempBox = new THREE.Box3();
+  const tempSize = new THREE.Vector3();
+  const forwardVec = new THREE.Vector3();
+
+  root.traverse((obj) => {
+    if (!obj.children || obj.children.length === 0) return;
+
+    const tireChild = obj.children.find((c) => c.name.toLowerCase().startsWith("tire"));
+    const rimChild = obj.children.find((c) => c.name.toLowerCase().startsWith("rim"));
+    if (!tireChild || !rimChild) return;
+
+    // Le hub droit est tourné de 180° autour de Y : on déduit le sens de rotation local X
+    forwardVec.set(0, 0, 1).applyQuaternion(obj.quaternion);
+    const direction: 1 | -1 = forwardVec.z >= 0 ? 1 : -1;
+
+    tempBox.setFromObject(tireChild);
+    tempBox.getSize(tempSize);
+    const worldRadius = tempSize.y > 0.05 ? tempSize.y / 2 : 0.34;
+
+    wheels.push({
+      name: obj.name || "wheel",
+      nodes: [tireChild, rimChild],
+      direction,
+      worldRadius,
+    });
+  });
+
+  return wheels;
+}
+
 export type HeroCar911Props = Omit<ThreeElements["group"], "ref"> & {
   /** Chemin optionnel vers le .glb (par défaut /models/porsche-911.glb) */
   modelPath?: string;

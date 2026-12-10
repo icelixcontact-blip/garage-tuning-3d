@@ -244,12 +244,18 @@ export function FleetStudioApp() {
     }
   }, []);
 
-  // Préchargement en arrière-plan des 3 fichiers .glb dès le montage initial (sans bloquer le 1er affichage)
+  // Préchargement léger des autres .glb uniquement après l'arrivée complète de la Porsche 3D (zéro lag à l'ouverture)
   useEffect(() => {
+    if (!heroReady) return;
     let cancelled = false;
+    let idleId: number | undefined;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
     const runGlbPreload = () => {
       if (cancelled) return;
-      import("./studio/StudioScene").catch(() => {});
       import("./studio/VehicleModel")
         .then((mod) => {
           if (cancelled) return;
@@ -260,34 +266,23 @@ export function FleetStudioApp() {
         .catch(() => {});
     };
 
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runGlbPreload, { timeout: 1200 });
-      return () => {
-        cancelled = true;
-        win.cancelIdleCallback?.(idleId);
-      };
-    }
-    const timer = window.setTimeout(runGlbPreload, 200);
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof win.requestIdleCallback === "function") {
+        idleId = win.requestIdleCallback(runGlbPreload, { timeout: 2500 });
+      } else {
+        runGlbPreload();
+      }
+    }, 1800);
+
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      if (idleId !== undefined) {
+        win.cancelIdleCallback?.(idleId);
+      }
     };
-  }, []);
-
-  // Monte et préchauffe le Canvas du Configurateur 3D une seule fois en arrière-plan après le Hero
-  useEffect(() => {
-    if (prewarmStudio) return;
-    if (heroReady) {
-      const timer = window.setTimeout(() => setPrewarmStudio(true), 250);
-      return () => window.clearTimeout(timer);
-    }
-    const fallbackTimer = window.setTimeout(() => setPrewarmStudio(true), 2500);
-    return () => window.clearTimeout(fallbackTimer);
-  }, [heroReady, prewarmStudio]);
+  }, [heroReady]);
 
   const stepCarousel = useCallback(
     (delta: number) => {
