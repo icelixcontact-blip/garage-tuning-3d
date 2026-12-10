@@ -85,7 +85,7 @@ export default function AgencyShowroomPage() {
       } else {
         setAgency({
           id: "00000000-0000-0000-0000-000000000001",
-          owner_id: "00000000-0000-0000-0000-000000000001",
+          user_id: "00000000-0000-0000-0000-000000000001",
           name: "Mon Agence FleetStudio",
           slug,
           whatsapp_phone: "+33600000000",

@@ -6,6 +6,8 @@ export async function POST(request: Request) {
     const agencyName = String(body?.agencyName || "Mon Agence").trim();
     const whatsappPhone = String(body?.whatsappPhone || "").trim();
     const userId = String(body?.userId || "").trim();
+    const email = String(body?.email || "").trim();
+    const uiMode = body?.uiMode === "hosted" ? "hosted" : "embedded";
 
     const origin =
       request.headers.get("origin") ||
@@ -20,14 +22,24 @@ export async function POST(request: Request) {
       !stripeSecret.includes("...") &&
       stripeSecret.length > 20;
 
+    const returnUrl = `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
+
     if (hasRealStripeKey) {
       const params = new URLSearchParams();
       params.set("mode", "subscription");
-      params.set(
-        "success_url",
-        `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`
-      );
-      params.set("cancel_url", `${origin}/onboarding?step=3`);
+
+      if (uiMode === "embedded") {
+        params.set("ui_mode", "embedded");
+        params.set("return_url", returnUrl);
+      } else {
+        params.set("success_url", returnUrl);
+        params.set("cancel_url", `${origin}/onboarding?step=3`);
+      }
+
+      if (email && email.includes("@")) {
+        params.set("customer_email", email);
+      }
+
       params.set("metadata[agency_name]", agencyName);
       params.set("metadata[whatsapp_phone]", whatsappPhone);
       if (userId) {
@@ -62,24 +74,26 @@ export async function POST(request: Request) {
 
       if (stripeRes.ok) {
         const session = await stripeRes.json();
-        if (session?.url) {
-          return NextResponse.json({
-            url: session.url,
-            sessionId: session.id,
-          });
-        }
+        return NextResponse.json({
+          clientSecret: session.client_secret || null,
+          url: session.url || null,
+          sessionId: session.id,
+          embedded: uiMode === "embedded",
+        });
       }
     }
 
-    // Fallback de validation Checkout lorsque les clés Stripe de prod ne sont pas encore renseignées
+    // Fallback Embedded Checkout lorsque les clés Stripe de production ne sont pas encore renseignées
     const sessionId = `cs_live_${Date.now()}`;
     return NextResponse.json({
+      clientSecret: null,
+      fallbackEmbedded: true,
       url: `${origin}/onboarding?checkout=success&session_id=${sessionId}`,
       sessionId,
     });
   } catch {
     return NextResponse.json(
-      { error: "Impossible d'initialiser la session Stripe Checkout." },
+      { error: "Impossible d'initialiser la session Stripe Embedded Checkout." },
       { status: 400 }
     );
   }

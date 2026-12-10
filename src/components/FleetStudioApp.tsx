@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
 import {
   LandingActionSection,
@@ -29,7 +29,14 @@ import {
   getPaintLabel,
 } from "@/lib/fleet";
 import { COPY, Locale } from "@/lib/i18n";
-import { insertWhatsAppBookingRequest } from "@/lib/supabase";
+import {
+  BookingRecord,
+  fetchLiveBookings,
+  findOverlappingBooking,
+  insertWhatsAppBookingRequest,
+  isSupabaseConfigured,
+  supabase,
+} from "@/lib/supabase";
 
 const StudioScene = dynamic(
   () => import("./studio/StudioScene").then((m) => m.StudioScene),
@@ -45,6 +52,12 @@ function getSliderTrackStyle(
   return {
     background: `linear-gradient(to right, rgba(255, 255, 255, 0.85) ${pct}%, rgba(255, 255, 255, 0.18) ${pct}%)`,
   };
+}
+
+function startOfLocalDay(d: Date): Date {
+  const copy = new Date(d);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
 }
 
 export function FleetStudioApp() {
@@ -94,7 +107,121 @@ export function FleetStudioApp() {
   });
   const [sendingWa, setSendingWa] = useState(false);
 
+  // Créneaux en direct depuis `bookings` pour le mini-calendrier 3D de chaque voiture
+  const [liveBookings, setLiveBookings] = useState<BookingRecord[]>([]);
+  const [calendarPage, setCalendarPage] = useState<number>(0);
+  const [bookingFeedback, setBookingFeedback] = useState<string | null>(null);
+
   const t = COPY[locale];
+
+  const refreshBookings = useCallback(async () => {
+    const rows = await fetchLiveBookings();
+    setLiveBookings(rows);
+  }, []);
+
+  useEffect(() => {
+    refreshBookings();
+  }, [refreshBookings, view, activeCar?.id]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const channel = supabase
+      .channel("studio-live-bookings")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookings" },
+        () => {
+          refreshBookings();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [refreshBookings]);
+
+  // Créneaux filtrés uniquement pour la voiture active dans le configurateur 3D
+  const activeCarBookings = useMemo(
+    () =>
+      activeCar
+        ? liveBookings.filter((b) => b.car_id === activeCar.id)
+        : [],
+    [liveBookings, activeCar]
+  );
+
+  // Grille de 14 jours du mini-calendrier en direct pour la voiture active
+  const miniCalendarDays = useMemo(() => {
+    const base = startOfLocalDay(new Date());
+    base.setDate(base.getDate() + calendarPage * 7);
+
+    const parsedStart = new Date(bookingStart);
+    const startValid = !Number.isNaN(parsedStart.getTime())
+      ? parsedStart
+      : new Date();
+    const selStartMs = startOfLocalDay(startValid).getTime();
+    const selEndMs = selStartMs + Math.max(1, days) * 24 * 60 * 60 * 1000;
+
+    return Array.from({ length: 14 }, (_, idx) => {
+      const dayDate = new Date(base);
+      dayDate.setDate(base.getDate() + idx);
+      const dayStartMs = dayDate.getTime();
+      const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000 - 1;
+
+      const overlapping = activeCarBookings.find((b) => {
+        const bStart = new Date(b.start_time).getTime();
+        const bEnd = new Date(b.end_time).getTime();
+        return bStart <= dayEndMs && bEnd >= dayStartMs;
+      });
+
+      const isSelected = dayStartMs >= selStartMs && dayStartMs < selEndMs;
+
+      return {
+        date: dayDate,
+        dayNumber: dayDate.getDate(),
+        weekdayShort: dayDate
+          .toLocaleDateString(locale === "fr" ? "fr-FR" : "en-US", {
+            weekday: "narrow",
+          })
+          .toUpperCase(),
+        monthShort: dayDate.toLocaleDateString(
+          locale === "fr" ? "fr-FR" : "en-US",
+          { month: "short" }
+        ),
+        isTaken: Boolean(overlapping),
+        status: overlapping?.status ?? null,
+        isSelected,
+      };
+    });
+  }, [calendarPage, bookingStart, days, activeCarBookings, locale]);
+
+  // Vérifie en direct si la sélection actuelle chevauche un créneau déjà pris dans `bookings`
+  const currentSelectionConflict = useMemo(() => {
+    if (!activeCar) return undefined;
+    const parsedStart = new Date(bookingStart);
+    const startObj = Number.isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+    const endObj = new Date(startObj.getTime() + days * 24 * 60 * 60 * 1000);
+    return findOverlappingBooking(activeCarBookings, {
+      car_id: activeCar.id,
+      start_time: startObj.toISOString(),
+      end_time: endObj.toISOString(),
+    });
+  }, [activeCar, activeCarBookings, bookingStart, days]);
+
+  const handleSelectMiniCalendarDay = useCallback(
+    (dayDate: Date) => {
+      setBookingFeedback(null);
+      const current = new Date(bookingStart);
+      const hour = !Number.isNaN(current.getTime()) ? current.getHours() : 10;
+      const minute = !Number.isNaN(current.getTime()) ? current.getMinutes() : 0;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const nextValue = `${dayDate.getFullYear()}-${pad(
+        dayDate.getMonth() + 1
+      )}-${pad(dayDate.getDate())}T${pad(hour)}:${pad(minute)}`;
+      setBookingStart(nextValue);
+    },
+    [bookingStart]
+  );
 
   // Verrouille le scroll de la landing page uniquement lorsque le Configurateur 3D ou la modale légale est ouvert
   useEffect(() => {
@@ -176,9 +303,19 @@ export function FleetStudioApp() {
     [slotCount, totalVehicles, view]
   );
 
+  const handleSelectStudioCar = useCallback(
+    (vehicleIdx: number) => {
+      setVirtualIndex(vehicleIdx);
+      setPaintId(FLEET[vehicleIdx]?.defaultPaint ?? "lapiz");
+      setBookingFeedback(null);
+    },
+    []
+  );
+
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
     setPaintId(activeCar.defaultPaint);
+    setBookingFeedback(null);
     setPrewarmStudio(true);
     setView("studio");
   }, [view, activeCar]);
@@ -241,6 +378,17 @@ export function FleetStudioApp() {
 
   async function handleWhatsAppRequest() {
     if (sendingWa || !activeCar) return;
+    setBookingFeedback(null);
+
+    if (currentSelectionConflict) {
+      setBookingFeedback(
+        locale === "fr"
+          ? "Ce créneau est déjà pris pour ce véhicule. Sélectionnez une date disponible."
+          : "This slot is already booked for this vehicle. Please pick an available date."
+      );
+      return;
+    }
+
     setSendingWa(true);
     try {
       const parsedStart = new Date(bookingStart);
@@ -250,7 +398,7 @@ export function FleetStudioApp() {
       const endIso = endObj.toISOString();
       const estimated = computeDynamicPrice(activeCar, days, mileageValue);
 
-      await insertWhatsAppBookingRequest({
+      const insertRes = await insertWhatsAppBookingRequest({
         carId: activeCar.id,
         carName: `${activeCar.brand} ${activeCar.name}`,
         startTime: startIso,
@@ -258,6 +406,14 @@ export function FleetStudioApp() {
         paint: paintId,
         totalPrice: estimated,
       });
+
+      if (insertRes.error) {
+        setBookingFeedback(insertRes.error);
+        await refreshBookings();
+        return;
+      }
+
+      await refreshBookings();
 
       const res = await fetch("/api/whatsapp", {
         method: "POST",
@@ -549,7 +705,6 @@ export function FleetStudioApp() {
           />
         </div>
       )}
-
       {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE (PLEIN ÉCRAN) */}
       {view === "studio" && (
         <div className="pointer-events-none fixed inset-0 z-50 select-none text-[#FFFFFF]">
@@ -567,7 +722,7 @@ export function FleetStudioApp() {
             />
           </div>
 
-          {/* Header discret du Configurateur 3D : Retour Flotte + Logo FS + Switch FR/EN */}
+          {/* Header discret du Configurateur 3D : Retour Flotte + Logo FS + Sélecteur Voitures + Switch FR/EN */}
           <header className="pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
             <div className="flex items-center gap-6">
               <button
@@ -581,36 +736,59 @@ export function FleetStudioApp() {
               <FleetLogo />
             </div>
 
-            <div
-              role="group"
-              aria-label="Language"
-              className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
-            >
-              <button
-                type="button"
-                onClick={() => setLocale("fr")}
-                className={`px-1.5 py-1 transition-colors duration-150 ${
-                  locale === "fr"
-                    ? "font-medium text-[#FFFFFF]"
-                    : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-                }`}
+            <div className="flex items-center gap-3 sm:gap-5">
+              {/* Sélecteur rapide des voitures dans le Studio 3D (chaque voiture affiche son mini-calendrier en direct) */}
+              <div className="hidden items-center gap-1.5 rounded-full border border-[#262626] bg-[#121212]/80 p-1 backdrop-blur-sm md:flex">
+                {FLEET.map((car, idx) => {
+                  const isCurrent = car.id === activeCar.id;
+                  return (
+                    <button
+                      key={car.id}
+                      type="button"
+                      onClick={() => handleSelectStudioCar(idx)}
+                      className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${
+                        isCurrent
+                          ? "bg-[#FFFFFF] font-medium text-[#050507]"
+                          : "text-[#A3A3A3] hover:text-[#FFFFFF]"
+                      }`}
+                    >
+                      {car.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Language"
+                className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
               >
-                FR
-              </button>
-              <span className="text-[#8A8A8E]/40" aria-hidden="true">
-                /
-              </span>
-              <button
-                type="button"
-                onClick={() => setLocale("en")}
-                className={`px-1.5 py-1 transition-colors duration-150 ${
-                  locale === "en"
-                    ? "font-medium text-[#FFFFFF]"
-                    : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-                }`}
-              >
-                EN
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setLocale("fr")}
+                  className={`px-1.5 py-1 transition-colors duration-150 ${
+                    locale === "fr"
+                      ? "font-medium text-[#FFFFFF]"
+                      : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                  }`}
+                >
+                  FR
+                </button>
+                <span className="text-[#8A8A8E]/40" aria-hidden="true">
+                  /
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLocale("en")}
+                  className={`px-1.5 py-1 transition-colors duration-150 ${
+                    locale === "en"
+                      ? "font-medium text-[#FFFFFF]"
+                      : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
             </div>
           </header>
 
@@ -665,13 +843,13 @@ export function FleetStudioApp() {
             </span>
           </div>
 
-          {/* À droite : contrôles flottant directement sur le fond (sans boîte ni bordure) */}
-          <aside className="pointer-events-auto fixed right-6 top-20 z-20 flex w-[220px] flex-col gap-6 sm:right-10 sm:top-1/2 sm:w-[248px] sm:-translate-y-1/2">
+          {/* À droite : contrôles studio + mini-calendrier en direct juste au-dessus du bouton "Réserver sur WhatsApp" */}
+          <aside className="pointer-events-auto fixed right-6 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[248px] flex-col gap-4 overflow-y-auto pr-1 sm:right-10 sm:top-1/2 sm:w-[272px] sm:-translate-y-1/2">
             <div>
               <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
                 {activeCar.brand}
               </p>
-              <h2 className="mt-1 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
+              <h2 className="mt-0.5 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
                 {activeCar.name}
               </h2>
             </div>
@@ -688,13 +866,16 @@ export function FleetStudioApp() {
                 id="studio-booking-start"
                 type="datetime-local"
                 value={bookingStart}
-                onChange={(e) => setBookingStart(e.target.value)}
-                className="h-9 w-full rounded-[8px] border border-white/15 bg-[#0A0C10]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
+                onChange={(e) => {
+                  setBookingFeedback(null);
+                  setBookingStart(e.target.value);
+                }}
+                className="h-9 w-full rounded-[8px] border border-[#262626] bg-[#121212]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
               />
             </div>
 
             {/* Slider Durée continu : 1 à 14 jours */}
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between text-[12px]">
                 <span className="text-[#8A8A8E]">{t.duration}</span>
                 <span className="font-medium tabular-nums text-[#FFFFFF]">
@@ -708,7 +889,10 @@ export function FleetStudioApp() {
                 step={1}
                 aria-label={t.duration}
                 value={days}
-                onChange={(e) => setDays(Number(e.target.value))}
+                onChange={(e) => {
+                  setBookingFeedback(null);
+                  setDays(Number(e.target.value));
+                }}
                 style={getSliderTrackStyle(
                   days,
                   MIN_RENTAL_DAYS,
@@ -721,7 +905,10 @@ export function FleetStudioApp() {
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setDays(preset)}
+                    onClick={() => {
+                      setBookingFeedback(null);
+                      setDays(preset);
+                    }}
                     className={`transition-colors duration-150 ${
                       days === preset
                         ? "text-[#FFFFFF]"
@@ -735,7 +922,7 @@ export function FleetStudioApp() {
             </div>
 
             {/* Slider Kilométrage continu : 100 km à 1 500 km (pas 50 km) + Illimité */}
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between text-[12px]">
                 <span className="text-[#8A8A8E]">{t.mileage}</span>
                 <span className="font-medium tabular-nums text-[#FFFFFF]">
@@ -794,8 +981,89 @@ export function FleetStudioApp() {
               </div>
             </div>
 
-            {/* Prix estimé en direct + Bouton WhatsApp sobre */}
-            <div className="flex flex-col gap-3 pt-1">
+            {/* MINI-CALENDRIER EN DIRECT PAR VOITURE (JUSTE AU-DESSUS DU BOUTON "RÉSERVER SUR WHATSAPP") */}
+            <div className="flex flex-col gap-2 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-3 backdrop-blur-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3]">
+                  <Calendar className="h-3.5 w-3.5 text-[#F5F5F5]" />
+                  <span className="truncate font-medium text-[#F5F5F5]">
+                    {locale === "fr"
+                      ? `Dispo · ${activeCar.name}`
+                      : `Live · ${activeCar.name}`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={calendarPage === 0}
+                    onClick={() => setCalendarPage((p) => Math.max(0, p - 1))}
+                    aria-label={locale === "fr" ? "Semaine précédente" : "Previous week"}
+                    className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF] disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarPage((p) => p + 1)}
+                    aria-label={locale === "fr" ? "Semaine suivante" : "Next week"}
+                    className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
+                  >
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {miniCalendarDays.map((slot) => (
+                  <button
+                    key={slot.date.toISOString()}
+                    type="button"
+                    disabled={slot.isTaken}
+                    onClick={() => handleSelectMiniCalendarDay(slot.date)}
+                    title={
+                      slot.isTaken
+                        ? locale === "fr"
+                          ? `${activeCar.name} : créneau déjà pris`
+                          : `${activeCar.name}: slot already booked`
+                        : `${slot.dayNumber} ${slot.monthShort}`
+                    }
+                    className={`flex flex-col items-center justify-center rounded-[5px] border py-1 text-center transition-all ${
+                      slot.isTaken
+                        ? "cursor-not-allowed border-[#262626]/60 bg-[#1A1A1D]/70 text-[#52525B] line-through opacity-55"
+                        : slot.isSelected
+                          ? "border-[#FFFFFF] bg-[#FFFFFF] font-semibold text-[#050507]"
+                          : "border-[#262626] bg-[#0A0A0A]/90 text-[#F5F5F5] hover:border-[#F5F5F5]/45 hover:bg-[#1A1A1A]"
+                    }`}
+                  >
+                    <span className="text-[8px] uppercase leading-none opacity-70">
+                      {slot.weekdayShort}
+                    </span>
+                    <span className="mt-0.5 text-[11px] tabular-nums leading-tight">
+                      {slot.dayNumber}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5 text-[10px] text-[#A3A3A3]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#0A0A0A]" />
+                  {locale === "fr" ? "Libre" : "Free"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-sm bg-[#FFFFFF]" />
+                  {locale === "fr" ? "Sélection" : "Selected"}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#71717A]">
+                  <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#27272A]" />
+                  {locale === "fr" ? "Pris (grisé)" : "Booked"}
+                </span>
+              </div>
+            </div>
+
+            {/* Prix estimé en direct + Bouton "Réserver sur WhatsApp" */}
+            <div className="flex flex-col gap-2.5 pt-0.5">
               <div className="flex items-baseline justify-between">
                 <span className="text-[12px] text-[#8A8A8E]">
                   {t.estimatedTotal}
@@ -805,11 +1073,20 @@ export function FleetStudioApp() {
                 </span>
               </div>
 
+              {(bookingFeedback || currentSelectionConflict) && (
+                <p className="rounded-[6px] border border-[#262626] bg-[#121212]/90 px-2.5 py-1.5 text-[11px] text-[#A3A3A3]">
+                  {bookingFeedback ||
+                    (locale === "fr"
+                      ? "Créneau grisé détecté sur cette période : choisissez une date libre."
+                      : "Selected period overlaps a booked slot: pick a free date.")}
+                </p>
+              )}
+
               <button
                 type="button"
-                disabled={sendingWa}
+                disabled={sendingWa || Boolean(currentSelectionConflict)}
                 onClick={handleWhatsAppRequest}
-                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {sendingWa ? t.sending : t.requestWhatsapp}
               </button>

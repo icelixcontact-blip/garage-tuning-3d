@@ -42,7 +42,7 @@ export interface OnboardingDraft {
 
 export interface AgencyRecord {
   id: string;
-  owner_id: string;
+  user_id: string;
   name: string;
   slug: string;
   whatsapp_phone: string;
@@ -217,7 +217,11 @@ export function loadLocalAgency(): AgencyRecord | null {
   try {
     const raw = window.localStorage.getItem(LOCAL_AGENCY_STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as AgencyRecord;
+    const parsed = JSON.parse(raw) as AgencyRecord & { owner_id?: string };
+    if (!parsed.user_id && parsed.owner_id) {
+      parsed.user_id = parsed.owner_id;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -230,6 +234,51 @@ export function saveLocalAgency(agency: AgencyRecord): void {
   } catch {
     // Ignore
   }
+}
+
+/**
+ * Récupère en direct tous les créneaux de la table `bookings` (Supabase + cache local)
+ * afin d'alimenter le mini-calendrier du configurateur 3D et le planning.
+ */
+export async function fetchLiveBookings(params?: {
+  agencyId?: string | null;
+  carId?: string;
+}): Promise<BookingRecord[]> {
+  const localRows = loadLocalBookings();
+  const mergedMap = new Map<string, BookingRecord>();
+  for (const row of localRows) {
+    if (params?.carId && row.car_id !== params.carId) continue;
+    mergedMap.set(row.id, row);
+  }
+
+  if (isSupabaseConfigured) {
+    try {
+      let query = supabase
+        .from("bookings")
+        .select("*")
+        .order("start_time", { ascending: true });
+
+      if (params?.agencyId) {
+        query = query.eq("agency_id", params.agencyId);
+      }
+      if (params?.carId) {
+        query = query.eq("car_id", params.carId);
+      }
+
+      const { data, error } = await query;
+      if (!error && Array.isArray(data)) {
+        for (const row of data as BookingRecord[]) {
+          mergedMap.set(row.id, row);
+        }
+      }
+    } catch {
+      // Fallback local
+    }
+  }
+
+  return Array.from(mergedMap.values()).sort(
+    (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
+  );
 }
 
 /**
@@ -275,10 +324,15 @@ export async function insertWhatsAppBookingRequest(params: {
       .single();
 
     if (!error && data) {
-      return { data: data as BookingRecord, error: null };
+      const saved = data as BookingRecord;
+      const currentLocal = loadLocalBookings();
+      saveLocalBookings([
+        ...currentLocal.filter((b) => b.id !== saved.id),
+        saved,
+      ]);
+      return { data: saved, error: null };
     }
     if (error) {
-      // Si l'insertion Supabase échoue (ex: RLS ou double réservation), on synchronise aussi en local si mode démo
       if (error.message?.includes("DOUBLE_BOOKING")) {
         return {
           data: null,

@@ -131,18 +131,22 @@ export function AuthForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-3.5 text-left">
-      <div className="flex items-center justify-between rounded-full border border-white/10 bg-[#0B0C10] p-1 text-[11px] uppercase tracking-[0.16em]">
+    <form
+      onSubmit={handleSubmit}
+      className="flex w-full flex-col gap-3.5 text-left text-[#F5F5F5]"
+    >
+      {/* Sélecteur Inscription / Connexion au style des cartes d'accueil (#121212 / #262626) */}
+      <div className="flex items-center justify-between rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 p-1 text-[11px] uppercase tracking-[0.16em]">
         <button
           type="button"
           onClick={() => {
             setMode("signup");
             setErrorMsg(null);
           }}
-          className={`flex-1 rounded-full py-2 font-medium transition-colors ${
+          className={`flex-1 rounded-[6px] py-2 font-medium transition-colors duration-150 ${
             mode === "signup"
-              ? "bg-white text-[#050608]"
-              : "text-white/60 hover:text-white"
+              ? "bg-[#F5F5F5] text-[#0A0A0A]"
+              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
           }`}
         >
           Inscription
@@ -153,10 +157,10 @@ export function AuthForm({
             setMode("signin");
             setErrorMsg(null);
           }}
-          className={`flex-1 rounded-full py-2 font-medium transition-colors ${
+          className={`flex-1 rounded-[6px] py-2 font-medium transition-colors duration-150 ${
             mode === "signin"
-              ? "bg-white text-[#050608]"
-              : "text-white/60 hover:text-white"
+              ? "bg-[#F5F5F5] text-[#0A0A0A]"
+              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
           }`}
         >
           Connexion
@@ -164,7 +168,7 @@ export function AuthForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] uppercase tracking-[0.16em] text-white/60">
+        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
           Email professionnel
         </label>
         <input
@@ -173,12 +177,12 @@ export function AuthForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="contact@mon-agence.fr"
-          className="h-11 w-full rounded-xl border border-white/15 bg-[#0B0C10] px-3.5 text-[13px] text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none"
+          className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3.5 text-[13px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] uppercase tracking-[0.16em] text-white/60">
+        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
           Mot de passe
         </label>
         <input
@@ -188,11 +192,11 @@ export function AuthForm({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="h-11 w-full rounded-xl border border-white/15 bg-[#0B0C10] px-3.5 text-[13px] text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none"
+          className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3.5 text-[13px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
         />
       </div>
 
-      <div className="flex justify-center overflow-hidden rounded-xl border border-white/10 bg-[#0B0C10] py-2">
+      <div className="flex justify-center overflow-hidden rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 py-2">
         <Turnstile
           ref={turnstileRef}
           siteKey={siteKey}
@@ -210,7 +214,7 @@ export function AuthForm({
       </div>
 
       {errorMsg && (
-        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+        <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
           {errorMsg}
         </p>
       )}
@@ -218,7 +222,7 @@ export function AuthForm({
       <button
         type="submit"
         disabled={loading}
-        className="mt-1 h-11 w-full rounded-full bg-white px-6 text-[12px] font-semibold uppercase tracking-[0.18em] text-[#050608] transition-all hover:bg-white/90 active:scale-[0.99] disabled:opacity-50"
+        className="mt-1 h-11 w-full rounded-full bg-[#F5F5F5] px-6 text-[12px] font-semibold uppercase tracking-[0.18em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50"
       >
         {loading
           ? "Vérification..."

@@ -4,10 +4,10 @@
 
 create extension if not exists "pgcrypto";
 
--- 1. Table `agencies`
+-- 1. Table `agencies` (colonne propriétaire : `user_id`)
 create table if not exists public.agencies (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   slug text not null unique,
   whatsapp_phone text not null,
@@ -17,8 +17,40 @@ create table if not exists public.agencies (
   stripe_session_id text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint agencies_owner_unique unique (owner_id)
+  constraint agencies_user_unique unique (user_id)
 );
+
+-- Alignement automatique si la colonne s'appelait `owner_id` sur une base existante
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'agencies'
+      and column_name = 'owner_id'
+  ) and not exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'agencies'
+      and column_name = 'user_id'
+  ) then
+    alter table public.agencies rename column owner_id to user_id;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'agencies_user_unique'
+  ) then
+    begin
+      alter table public.agencies add constraint agencies_user_unique unique (user_id);
+    exception when duplicate_table or duplicate_object then
+      null;
+    end;
+  end if;
+end $$;
 
 -- 2. Table `bookings`
 create table if not exists public.bookings (
@@ -42,6 +74,7 @@ create index if not exists idx_bookings_agency_car_time
   on public.bookings (agency_id, car_id, start_time, end_time);
 
 -- 3. Trigger anti-double réservation sur la même voiture au même horaire
+-- Colonnes vérifiées de `public.bookings` : id, agency_id, car_id, status, start_time, end_time
 create or replace function public.prevent_booking_overlap()
 returns trigger
 language plpgsql
@@ -53,6 +86,7 @@ begin
     where b.agency_id = new.agency_id
       and b.car_id = new.car_id
       and b.id <> coalesce(new.id, '00000000-0000-0000-0000-000000000000'::uuid)
+      and b.status in ('requested', 'reserved', 'unavailable')
       and b.start_time < new.end_time
       and b.end_time > new.start_time
   ) then
@@ -73,13 +107,13 @@ create trigger trg_prevent_booking_overlap
 alter table public.agencies enable row level security;
 alter table public.bookings enable row level security;
 
--- Politiques RLS : `agencies`
+-- Politiques RLS : `agencies` (basées sur `user_id = auth.uid()`)
 drop policy if exists "agencies_select_own" on public.agencies;
 create policy "agencies_select_own"
   on public.agencies
   for select
   to authenticated
-  using (owner_id = auth.uid());
+  using (user_id = auth.uid());
 
 drop policy if exists "agencies_select_public_showroom" on public.agencies;
 create policy "agencies_select_public_showroom"
@@ -93,24 +127,24 @@ create policy "agencies_insert_own"
   on public.agencies
   for insert
   to authenticated
-  with check (owner_id = auth.uid());
+  with check (user_id = auth.uid());
 
 drop policy if exists "agencies_update_own" on public.agencies;
 create policy "agencies_update_own"
   on public.agencies
   for update
   to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
 
 drop policy if exists "agencies_delete_own" on public.agencies;
 create policy "agencies_delete_own"
   on public.agencies
   for delete
   to authenticated
-  using (owner_id = auth.uid());
+  using (user_id = auth.uid());
 
--- Politiques RLS : `bookings` (chaque agence ne voit et ne modifie que ses propres données)
+-- Politiques RLS : `bookings` (chaque agence gère ses propres réservations via `a.user_id = auth.uid()`)
 drop policy if exists "bookings_select_own_agency" on public.bookings;
 create policy "bookings_select_own_agency"
   on public.bookings
@@ -120,9 +154,17 @@ create policy "bookings_select_own_agency"
     exists (
       select 1 from public.agencies a
       where a.id = bookings.agency_id
-        and a.owner_id = auth.uid()
+        and a.user_id = auth.uid()
     )
   );
+
+-- Lecture publique des créneaux pour griser en direct les dates déjà prises dans le mini-calendrier 3D
+drop policy if exists "bookings_select_public_availability" on public.bookings;
+create policy "bookings_select_public_availability"
+  on public.bookings
+  for select
+  to anon, authenticated
+  using (true);
 
 drop policy if exists "bookings_insert_own_agency" on public.bookings;
 create policy "bookings_insert_own_agency"
@@ -133,7 +175,7 @@ create policy "bookings_insert_own_agency"
     exists (
       select 1 from public.agencies a
       where a.id = bookings.agency_id
-        and a.owner_id = auth.uid()
+        and a.user_id = auth.uid()
     )
   );
 
@@ -160,14 +202,14 @@ create policy "bookings_update_own_agency"
     exists (
       select 1 from public.agencies a
       where a.id = bookings.agency_id
-        and a.owner_id = auth.uid()
+        and a.user_id = auth.uid()
     )
   )
   with check (
     exists (
       select 1 from public.agencies a
       where a.id = bookings.agency_id
-        and a.owner_id = auth.uid()
+        and a.user_id = auth.uid()
     )
   );
 
@@ -180,6 +222,6 @@ create policy "bookings_delete_own_agency"
     exists (
       select 1 from public.agencies a
       where a.id = bookings.agency_id
-        and a.owner_id = auth.uid()
+        and a.user_id = auth.uid()
     )
   );

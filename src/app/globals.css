@@ -77,6 +77,29 @@ input[type="range"].studio-slider::-moz-range-thumb {
   animation: welcome-headlight 420ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
 }
 
+/* Animation de rebond et surbrillance de la carte paywall au clic sur le flou */
+@keyframes paywall-card-bounce {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  28% {
+    transform: scale(1.038) translateY(-6px);
+  }
+  58% {
+    transform: scale(0.992) translateY(2px);
+  }
+  80% {
+    transform: scale(1.012) translateY(-2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-paywall-bounce {
+  animation: paywall-card-bounce 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

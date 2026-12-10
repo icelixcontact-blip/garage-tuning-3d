@@ -137,7 +137,7 @@ export default function DashboardPage() {
           const { data: agencyRow } = await supabase
             .from("agencies")
             .select("*")
-            .eq("owner_id", userRes.user.id)
+            .eq("user_id", userRes.user.id)
             .maybeSingle();
 
           if (agencyRow) {
@@ -152,7 +152,7 @@ export default function DashboardPage() {
           id:
             process.env.NEXT_PUBLIC_DEFAULT_AGENCY_ID ||
             "00000000-0000-0000-0000-000000000001",
-          owner_id: "00000000-0000-0000-0000-000000000001",
+          user_id: "00000000-0000-0000-0000-000000000001",
           name: "Mon Agence FleetStudio",
           slug: "mon-agence",
           whatsapp_phone: "+33600000000",
