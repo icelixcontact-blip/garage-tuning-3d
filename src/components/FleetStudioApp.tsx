@@ -29,6 +29,7 @@ import {
   getPaintLabel,
 } from "@/lib/fleet";
 import { COPY, Locale } from "@/lib/i18n";
+import { insertWhatsAppBookingRequest } from "@/lib/supabase";
 
 const StudioScene = dynamic(
   () => import("./studio/StudioScene").then((m) => m.StudioScene),
@@ -84,6 +85,13 @@ export function FleetStudioApp() {
   );
   const [days, setDays] = useState<number>(1);
   const [mileageValue, setMileageValue] = useState<number>(250);
+  const [bookingStart, setBookingStart] = useState<string>(() => {
+    const d = new Date();
+    d.setMinutes(0, 0, 0);
+    d.setHours(d.getHours() + 1);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  });
   const [sendingWa, setSendingWa] = useState(false);
 
   const t = COPY[locale];
@@ -235,6 +243,22 @@ export function FleetStudioApp() {
     if (sendingWa || !activeCar) return;
     setSendingWa(true);
     try {
+      const parsedStart = new Date(bookingStart);
+      const startObj = Number.isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+      const endObj = new Date(startObj.getTime() + days * 24 * 60 * 60 * 1000);
+      const startIso = startObj.toISOString();
+      const endIso = endObj.toISOString();
+      const estimated = computeDynamicPrice(activeCar, days, mileageValue);
+
+      await insertWhatsAppBookingRequest({
+        carId: activeCar.id,
+        carName: `${activeCar.brand} ${activeCar.name}`,
+        startTime: startIso,
+        endTime: endIso,
+        paint: paintId,
+        totalPrice: estimated,
+      });
+
       const res = await fetch("/api/whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -243,6 +267,9 @@ export function FleetStudioApp() {
           paintId,
           days,
           mileageValue,
+          startTime: startIso,
+          endTime: endIso,
+          skipDbInsert: true,
           locale,
         }),
       });
@@ -647,6 +674,23 @@ export function FleetStudioApp() {
               <h2 className="mt-1 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
                 {activeCar.name}
               </h2>
+            </div>
+
+            {/* Sélection Date & Heure de départ pour la réservation */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="studio-booking-start"
+                className="text-[12px] text-[#8A8A8E]"
+              >
+                {locale === "fr" ? "Départ souhaité" : "Pickup date & time"}
+              </label>
+              <input
+                id="studio-booking-start"
+                type="datetime-local"
+                value={bookingStart}
+                onChange={(e) => setBookingStart(e.target.value)}
+                className="h-9 w-full rounded-[8px] border border-white/15 bg-[#0A0C10]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
+              />
             </div>
 
             {/* Slider Durée continu : 1 à 14 jours */}
