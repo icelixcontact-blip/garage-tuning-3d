@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calendar, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ShowroomPaywall } from "./ShowroomPaywall";
 import { FleetLogo } from "./FleetLogo";
 import {
   LandingActionSection,
@@ -68,6 +69,16 @@ export function FleetStudioApp() {
   const [studioReadyVehicles, setStudioReadyVehicles] = useState<Record<string, boolean>>({});
   const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
   const [sendingOnboardingWa, setSendingOnboardingWa] = useState(false);
+  const [agencyFlow, setAgencyFlow] = useState<
+    "idle" | "prompt" | "onboarding" | "paywall"
+  >("idle");
+  const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
+  const [agencyNameInput, setAgencyNameInput] = useState("");
+  const [agencyWhatsappInput, setAgencyWhatsappInput] = useState("");
+  const [agencyFleetIds, setAgencyFleetIds] = useState<string[]>(() =>
+    FLEET.map((c) => c.id)
+  );
+  const [agencyAvailability, setAgencyAvailability] = useState<string>("7j/7");
 
   const totalVehicles = FLEET.length;
 
@@ -428,6 +439,7 @@ export function FleetStudioApp() {
       if (data?.url) {
         window.open(data.url, "_blank", "noopener,noreferrer");
       }
+      setAgencyFlow("prompt");
     } finally {
       setSendingWa(false);
     }
@@ -449,6 +461,7 @@ export function FleetStudioApp() {
       if (data?.url) {
         window.open(data.url, "_blank", "noopener,noreferrer");
       }
+      setAgencyFlow("prompt");
     } finally {
       setSendingOnboardingWa(false);
     }
@@ -686,7 +699,9 @@ export function FleetStudioApp() {
           aria-hidden={view !== "studio"}
           className={
             view === "studio"
-              ? "pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100"
+              ? `pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100 transition-[filter,transform] duration-300 ${
+                  agencyFlow === "paywall" ? "blur-[4px] scale-[1.01]" : ""
+                }`
               : "pointer-events-none invisible fixed inset-0 -z-10 bg-[#050507] opacity-0"
           }
         >
@@ -1087,6 +1102,211 @@ export function FleetStudioApp() {
               </button>
             </div>
           </aside>
+
+          {/* Étape 1 du parcours : après clic "Demander sur WhatsApp" -> "Configurer pour mon agence" */}
+          {agencyFlow === "prompt" && (
+            <div className="pointer-events-auto fixed bottom-6 left-6 z-[60] max-w-sm rounded-xl border border-white/20 bg-[#0B0B0E]/95 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-md">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A3A3A3]">
+                    Vous êtes une agence ?
+                  </p>
+                  <p className="mt-1 text-[13px] leading-snug text-[#F5F5F5]">
+                    Lancez ce showroom 3D avec vos véhicules, vos tarifs et votre
+                    WhatsApp.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAgencyFlow("idle")}
+                  aria-label="Fermer"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#262626] text-[#A3A3A3] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnboardingStep(1);
+                  setAgencyFlow("onboarding");
+                }}
+                className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[12px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
+              >
+                <span>Configurer pour mon agence</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Étape 2 du parcours : onboarding compact (agence, véhicules, dispos) -> "Votre showroom 3D est prêt" */}
+          {agencyFlow === "onboarding" && (
+            <div className="pointer-events-auto fixed inset-0 z-[65] flex items-center justify-center bg-[#050507]/60 p-4 backdrop-blur-[2px]">
+              <div className="relative w-full max-w-md rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-5 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)]">
+                <button
+                  type="button"
+                  onClick={() => setAgencyFlow("idle")}
+                  aria-label="Fermer"
+                  className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#A3A3A3]">
+                  Configuration agence · 0{onboardingStep} / 03
+                </p>
+
+                {onboardingStep === 1 && (
+                  <div className="mt-3 flex flex-col gap-3">
+                    <h3 className="text-[18px] font-medium text-white">
+                      Votre agence
+                    </h3>
+                    <input
+                      type="text"
+                      value={agencyNameInput}
+                      onChange={(e) => setAgencyNameInput(e.target.value)}
+                      placeholder="Nom de l'agence (ex : Prestige Drive)"
+                      className="h-10 w-full rounded-lg border border-[#262626] bg-[#121216] px-3 text-[13px] text-white placeholder:text-[#71717A] focus:border-white/50 focus:outline-none"
+                    />
+                    <input
+                      type="tel"
+                      value={agencyWhatsappInput}
+                      onChange={(e) => setAgencyWhatsappInput(e.target.value)}
+                      placeholder="WhatsApp (ex : +33 6 12 34 56 78)"
+                      className="h-10 w-full rounded-lg border border-[#262626] bg-[#121216] px-3 text-[13px] text-white placeholder:text-[#71717A] focus:border-white/50 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingStep(2)}
+                      className="mt-1 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
+                    >
+                      <span>Choisir mes véhicules</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {onboardingStep === 2 && (
+                  <div className="mt-3 flex flex-col gap-2.5">
+                    <h3 className="text-[18px] font-medium text-white">
+                      Vos véhicules
+                    </h3>
+                    {FLEET.map((car) => {
+                      const checked = agencyFleetIds.includes(car.id);
+                      return (
+                        <button
+                          key={car.id}
+                          type="button"
+                          onClick={() =>
+                            setAgencyFleetIds((prev) =>
+                              prev.includes(car.id)
+                                ? prev.length > 1
+                                  ? prev.filter((id) => id !== car.id)
+                                  : prev
+                                : [...prev, car.id]
+                            )
+                          }
+                          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
+                            checked
+                              ? "border-white/60 bg-[#16161C]"
+                              : "border-[#262626] bg-[#111115] opacity-60"
+                          }`}
+                        >
+                          <div>
+                            <p className="text-[13px] font-medium text-white">
+                              {car.brand} {car.name}
+                            </p>
+                            <p className="text-[11px] text-[#A3A3A3]">
+                              {car.basePrice} € / jour
+                            </p>
+                          </div>
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded border ${
+                              checked
+                                ? "border-white bg-white text-[#050507]"
+                                : "border-[#333] text-transparent"
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <div className="mt-1 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOnboardingStep(1)}
+                        className="h-10 rounded-full border border-[#262626] px-4 text-[12px] text-[#A3A3A3] hover:text-white"
+                      >
+                        Retour
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOnboardingStep(3)}
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
+                      >
+                        <span>Configurer mes dispos</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {onboardingStep === 3 && (
+                  <div className="mt-3 flex flex-col gap-3">
+                    <h3 className="text-[18px] font-medium text-white">
+                      Vos disponibilités
+                    </h3>
+                    <div className="grid grid-cols-3 gap-2">
+                      {["7j/7", "Lun - Sam", "Week-end"].map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setAgencyAvailability(opt)}
+                          className={`h-10 rounded-lg border text-[12px] font-medium transition-colors ${
+                            agencyAvailability === opt
+                              ? "border-white bg-white text-[#050507]"
+                              : "border-[#262626] bg-[#121216] text-[#D4D4D8] hover:border-white/40"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[12px] text-[#A3A3A3]">
+                      {agencyNameInput.trim() || "Votre agence"} ·{" "}
+                      {agencyFleetIds.length} véhicule(s) · {agencyAvailability}
+                    </p>
+                    <div className="mt-1 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOnboardingStep(2)}
+                        className="h-10 rounded-full border border-[#262626] px-4 text-[12px] text-[#A3A3A3] hover:text-white"
+                      >
+                        Retour
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAgencyFlow("paywall")}
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
+                      >
+                        <span>Votre showroom 3D est prêt</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Étape 3 : Paywall sombre compact par-dessus le vrai garage 3D légèrement flouté */}
+          <ShowroomPaywall
+            open={agencyFlow === "paywall"}
+            onClose={() => setAgencyFlow("idle")}
+            agencyName={agencyNameInput.trim() || "Mon Agence"}
+            whatsappPhone={agencyWhatsappInput.trim()}
+          />
         </div>
       )}
 

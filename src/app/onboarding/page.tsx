@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
 import {
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { FleetLogo } from "@/components/FleetLogo";
+import { ShowroomPaywall } from "@/components/ShowroomPaywall";
 import { AuthForm, type AuthUserSession } from "@/components/AuthForm";
 import { FLEET, PAINT_SWATCHES, SHOWROOM_BG_IMAGE } from "@/lib/fleet";
 import {
@@ -75,6 +77,11 @@ function loadStripeScript(publishableKey: string): Promise<StripeJsInstance | nu
     document.head.appendChild(script);
   });
 }
+
+const StudioScene = dynamic(
+  () => import("@/components/studio/StudioScene").then((m) => m.StudioScene),
+  { ssr: false }
+);
 
 const DIAL_CODES = [
   { code: "+33", label: "🇫🇷 +33" },
@@ -803,345 +810,50 @@ function OnboardingContent() {
                 type="submit"
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-8 text-[12px] font-semibold uppercase tracking-[0.2em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98]"
               >
-                <span>Voir mon showroom 3D</span>
+                <span>Votre showroom 3D est prêt</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </form>
         </main>
       )}
-      {/* ÉTAPE 3 : APERÇU FLOUTÉ CLIQUABLE + CARTE PAYWALL AVEC STRIPE EMBEDDED CHECKOUT */}
+      {/* ÉTAPE 3 : VRAI GARAGE 3D LÉGÈREMENT FLOUTÉ + PAYWALL SOMBRE COMPACT */}
       {step === 3 && (
         <main className="relative z-20 h-[calc(100dvh-4rem)] w-full overflow-hidden">
-          {/* VRAI SHOWROOM PERSONNALISÉ DE L'AGENCE — ENTIÈREMENT FLOUTÉ ET CLIQUABLE */}
-          <div
-            role="button"
-            tabIndex={0}
-            aria-label="Aperçu flouté de votre showroom 3D — cliquez pour mettre en avant la carte de déblocage"
-            onClick={triggerPaywallHighlight}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                triggerPaywallHighlight();
-              }
-            }}
-            className="relative h-full w-full cursor-pointer select-none overflow-hidden bg-[#050507] blur-md transition-[filter] duration-200 hover:blur-[10px]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={SHOWROOM_BG_IMAGE}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover object-center"
+          <div className="pointer-events-none absolute inset-0 bg-[#050507] blur-[4px] scale-[1.01]">
+            <StudioScene
+              vehicle={previewCenterCar}
+              vehicles={selectedVehicles}
+              paintId={previewCenterCar.defaultPaint}
+              headlightsOn={true}
+              active={true}
             />
-
-            <div className="relative z-10 flex items-center justify-between px-10 pt-8">
-              <div className="flex items-center gap-3.5">
-                {draft.logoDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={draft.logoDataUrl}
-                    alt=""
-                    className="h-10 w-10 rounded-[6px] border border-[#262626] bg-[#0A0A0A]/80 object-contain p-1"
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[6px] border border-[#262626] bg-[#121212] text-sm font-bold text-[#F5F5F5]">
-                    {(draft.agencyName || "FS").slice(0, 2).toUpperCase()}
-                  </div>
-                )}
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.24em] text-[#A3A3A3]">
-                    Showroom Officiel 3D
-                  </p>
-                  <p className="text-lg font-medium tracking-tight text-[#FFFFFF]">
-                    {draft.agencyName || "Mon Agence"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-full border border-[#262626] bg-[#121212]/80 px-4 py-1.5 text-[11px] uppercase tracking-[0.18em] text-[#F5F5F5]">
-                WhatsApp : {draft.dialCode} {draft.whatsappNumber || "6 00 00 00 00"}
-              </div>
-            </div>
-
-            <div className="relative z-10 flex h-[62%] items-center justify-center gap-8 px-8">
-              {selectedVehicles.map((car, idx) => {
-                const isCenter = idx === 0;
-                return (
-                  <div
-                    key={car.id}
-                    className={`flex flex-col items-center ${
-                      isCenter
-                        ? "w-[460px] scale-105 opacity-100"
-                        : "hidden w-[340px] scale-90 opacity-75 md:flex"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={isCenter ? car.frontImage : car.sideImage}
-                      alt=""
-                      className="h-56 w-full object-contain"
-                    />
-                    <p className="mt-2 text-[11px] uppercase tracking-[0.24em] text-[#A1A1AA]">
-                      {car.brand}
-                    </p>
-                    <p className="text-xl font-medium text-[#FFFFFF]">
-                      {VEHICLE_LABELS[car.id] ?? car.name}
-                    </p>
-                    <p className="text-sm text-[#D4D4D8]">
-                      {car.customPrice} € / jour
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="absolute inset-x-0 bottom-8 z-10 flex flex-col items-center gap-3">
-              <div className="flex items-center gap-3">
-                {PAINT_SWATCHES.map((s) => (
-                  <span
-                    key={s.id}
-                    style={{ backgroundColor: s.hex }}
-                    className="h-5 w-5 rounded-full ring-1 ring-white/30"
-                  />
-                ))}
-              </div>
-              <div className="mt-1 rounded-full bg-[#FFFFFF] px-8 py-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#050507]">
-                Réserver {VEHICLE_LABELS[previewCenterCar.id] ?? previewCenterCar.name} ·{" "}
-                {previewCenterCar.customPrice} €/j
-              </div>
-            </div>
           </div>
 
-          {/* VOILE CLIQUABLE + CARTE CENTRALE PAYWALL AU STYLE DE L'ACCUEIL */}
-          <div
-            onClick={triggerPaywallHighlight}
-            className="absolute inset-0 z-30 flex cursor-pointer items-center justify-center overflow-y-auto bg-[#020305]/55 p-4"
-          >
-            <div
-              key={bounceCount}
-              onClick={(e) => e.stopPropagation()}
-              className={`relative my-auto w-full ${
-                embeddedCheckoutOpen ? "max-w-xl" : "max-w-md"
-              } cursor-default rounded-[8px] border bg-[#121212]/90 p-7 text-center backdrop-blur-md transition-all duration-300 sm:p-8 ${
-                bounceCount > 0 ? "animate-paywall-bounce" : ""
-              } ${
-                paywallHighlighted
-                  ? "border-[#F5F5F5] ring-2 ring-[#F5F5F5]/60 shadow-[0_0_64px_rgba(235,245,255,0.42)]"
-                  : "border-[#262626] shadow-[0_24px_80px_rgba(0,0,0,0.88)]"
-              }`}
-            >
-              {/* Fine rampe lumineuse LED en haut de la carte paywall */}
-              <div
-                aria-hidden="true"
-                style={{
-                  background:
-                    "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.75) 20%, rgba(255,255,255,0.75) 80%, transparent 100%)",
-                }}
-                className="pointer-events-none mx-auto mb-5 h-[1.5px] w-44 rounded-full shadow-[0_0_8px_rgba(255,255,255,0.45)]"
-              />
-
-              <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-[#262626] bg-[#0A0A0A]">
-                {finalizingCheckout ? (
-                  <Sparkles className="h-5 w-5 animate-pulse text-[#F5F5F5]" />
-                ) : (
-                  <Lock className="h-5 w-5 text-[#F5F5F5]" />
-                )}
+          {finalizingCheckout ? (
+            <div className="relative z-30 flex h-full items-center justify-center bg-[#050507]/60 p-4 backdrop-blur-sm">
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 px-8 py-6 text-center">
+                <Sparkles className="h-6 w-6 animate-pulse text-[#F5F5F5]" />
+                <p className="text-[13px] text-[#F5F5F5]">
+                  Validation Stripe & création de votre agence...
+                </p>
               </div>
-
-              <p className="text-[11px] uppercase tracking-[0.26em] text-[#A3A3A3]">
-                {draft.agencyName || "Votre Agence"} · {selectedVehicles.length}{" "}
-                {selectedVehicles.length > 1
-                  ? "véhicules configurés"
-                  : "véhicule configuré"}
-              </p>
-
-              <h2 className="mt-2 bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-[24px] font-normal tracking-[-0.01em] text-transparent sm:text-[28px]">
-                Votre showroom 3D est prêt
-              </h2>
-
-              <p className="mt-2 text-[13px] leading-[1.55] text-[#A3A3A3]">
-                Débloquez votre lien de showroom 3D personnalisé, la synchronisation WhatsApp automatique et votre planning de flotte en temps réel.
-              </p>
-
-              <div className="my-5 flex flex-wrap items-center justify-center gap-2">
-                {selectedVehicles.map((car) => (
-                  <span
-                    key={car.id}
-                    className="rounded-full border border-[#262626] bg-[#0A0A0A]/90 px-3.5 py-1 text-[11px] text-[#F5F5F5]"
-                  >
-                    {VEHICLE_LABELS[car.id] ?? car.name} ·{" "}
-                    <strong>{car.customPrice} €/j</strong>
-                  </span>
-                ))}
-              </div>
-
-              {finalizingCheckout ? (
-                <div className="py-6 text-[13px] text-[#F5F5F5]">
-                  Validation Stripe & création de votre agence dans Supabase...
-                </div>
-              ) : embeddedCheckoutOpen ? (
-                /* STRIPE EMBEDDED CHECKOUT INTÉGRÉ DIRECTEMENT DANS LA CARTE PAYWALL */
-                <div className="mt-4 border-t border-[#262626] pt-5 text-left">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CreditCard className="h-4 w-4 text-[#F5F5F5]" />
-                      <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#F5F5F5]">
-                        Paiement sécurisé Stripe
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEmbeddedCheckoutOpen(false);
-                        setStripeClientSecret(null);
-                      }}
-                      className="text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3] transition-colors hover:text-[#F5F5F5]"
-                    >
-                      Retour
-                    </button>
-                  </div>
-
-                  {stripeClientSecret && hasRealPublishableKey ? (
-                    <div className="overflow-hidden rounded-[8px] border border-[#262626] bg-[#0A0A0A] p-3">
-                      {!embeddedMounted && (
-                        <div className="py-8 text-center text-[12px] text-[#A3A3A3]">
-                          Chargement du module Stripe Embedded Checkout...
-                        </div>
-                      )}
-                      <div
-                        id="stripe-embedded-checkout"
-                        ref={stripeContainerRef}
-                        className="min-h-[320px] w-full"
-                      />
-                    </div>
-                  ) : (
-                    /* Module Stripe Embedded Checkout aux couleurs exactes du site (#0A0A0A / #121212 / #262626 / #F5F5F5) */
-                    <form
-                      onSubmit={handleFallbackEmbeddedSubmit}
-                      className="flex flex-col gap-3.5 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/95 p-4"
-                    >
-                      <div className="flex items-center justify-between border-b border-[#262626] pb-3">
-                        <div>
-                          <p className="text-[12px] font-medium text-[#FFFFFF]">
-                            Abonnement FleetStudio Showroom 3D
-                          </p>
-                          <p className="text-[11px] text-[#A3A3A3]">
-                            Accès illimité · Flotte 3D + WhatsApp + Planning
-                          </p>
-                        </div>
-                        <span className="text-[18px] font-normal tabular-nums text-[#FFFFFF]">
-                          59 €<span className="text-[11px] text-[#A3A3A3]">/an</span>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
-                          Titulaire de la carte
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          defaultValue={draft.agencyName || ""}
-                          placeholder="Nom ou société"
-                          className="h-10 w-full rounded-[8px] border border-[#262626] bg-[#121212] px-3 text-[13px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 focus:border-[#F5F5F5]/50 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
-                          Informations carte bancaire
-                        </label>
-                        <div className="grid grid-cols-12 gap-2">
-                          <input
-                            type="text"
-                            required
-                            placeholder="4242 •••• •••• 4242"
-                            className="col-span-7 h-10 rounded-[8px] border border-[#262626] bg-[#121212] px-3 text-[13px] tabular-nums text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 focus:border-[#F5F5F5]/50 focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            required
-                            placeholder="MM/AA"
-                            className="col-span-3 h-10 rounded-[8px] border border-[#262626] bg-[#121212] px-2.5 text-center text-[13px] tabular-nums text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 focus:border-[#F5F5F5]/50 focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            required
-                            placeholder="CVC"
-                            className="col-span-2 h-10 rounded-[8px] border border-[#262626] bg-[#121212] px-2 text-center text-[13px] tabular-nums text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 focus:border-[#F5F5F5]/50 focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-6 text-[12px] font-semibold uppercase tracking-[0.18em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98]"
-                      >
-                        <ShieldCheck className="h-4 w-4" />
-                        <span>Confirmer & Débloquer (59 €/an)</span>
-                      </button>
-
-                      <p className="text-center text-[11px] text-[#A3A3A3]">
-                        Paiement chiffré SSL via Stripe Embedded Checkout
-                      </p>
-                    </form>
-                  )}
-                </div>
-              ) : showAuthGate && !authUser ? (
-                <div className="mt-4 border-t border-[#262626] pt-5">
-                  <p className="mb-3 text-[12px] text-[#A3A3A3]">
-                    Créez ou connectez votre compte agence pour afficher le paiement intégré :
-                  </p>
-                  <AuthForm
-                    defaultMode="signup"
-                    compact={true}
-                    submitLabelSignUp="Continuer vers le paiement"
-                    submitLabelSignIn="Continuer vers le paiement"
-                    onAuthenticated={(user) => {
-                      setAuthUser(user);
-                      triggerStripeCheckout(user);
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="mt-6 flex flex-col gap-3">
-                  {stepError && (
-                    <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
-                      {stepError}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={unlocking}
-                    onClick={handleUnlockClick}
-                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-8 text-[12px] font-semibold uppercase tracking-[0.2em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <span>
-                      {unlocking
-                        ? "Initialisation Stripe..."
-                        : "Débloquer mon showroom"}
-                    </span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3] transition-colors hover:text-[#F5F5F5]"
-                  >
-                    Modifier ma flotte ou mes tarifs
-                  </button>
-                </div>
-              )}
             </div>
-          </div>
+          ) : (
+            <ShowroomPaywall
+              open={true}
+              onClose={() => setStep(2)}
+              agencyName={draft.agencyName.trim() || "Mon Agence"}
+              whatsappPhone={`${draft.dialCode}${draft.whatsappNumber.replace(/[^\d]/g, "")}`}
+              userId={authUser?.id || ""}
+              email={authUser?.email || ""}
+            />
+          )}
         </main>
       )}
     </div>
   );
 }
-
 export default function OnboardingPage() {
   return (
     <Suspense
