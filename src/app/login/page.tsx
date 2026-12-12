@@ -48,20 +48,6 @@ function LoginPageInner() {
         }}
       />
 
-      {/* Néon LED horizontal blanc au plafond (comme dans le studio de l'accueil) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-20 z-10 flex justify-center"
-      >
-        <div
-          style={{
-            background:
-              "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
-          }}
-          className="h-[2px] w-[min(640px,62vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
-        />
-      </div>
-
       {/* Navbar minimaliste identique à l'accueil */}
       <header className="relative z-30 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-10">
@@ -77,7 +63,19 @@ function LoginPageInner() {
         </div>
       </header>
 
-      <main className="relative z-20 mx-auto my-12 w-full max-w-md px-4">
+      <main className="relative z-20 mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pb-12 pt-16 sm:pt-20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center"
+        >
+          <div
+            style={{
+              background:
+                "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
+            }}
+            className="h-[2px] w-[min(640px,62vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
+          />
+        </div>
         <div className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8">
           <div className="mb-6 text-center">
             <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">

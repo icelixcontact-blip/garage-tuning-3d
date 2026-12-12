@@ -474,20 +474,6 @@ function OnboardingContent() {
         }}
       />
 
-      {/* Néon LED horizontal blanc au plafond */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-20 z-10 flex justify-center"
-      >
-        <div
-          style={{
-            background:
-              "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
-          }}
-          className="h-[2px] w-[min(640px,62vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
-        />
-      </div>
-
       {/* Barre de progression fine en haut */}
       <div className="fixed inset-x-0 top-0 z-50 h-[2px] bg-[#262626]">
         <div
@@ -527,7 +513,19 @@ function OnboardingContent() {
 
       {/* ÉTAPE 1 : VOTRE AGENCE */}
       {step === 1 && (
-        <main className="relative z-20 mx-auto flex max-w-xl flex-col px-6 pb-16 pt-10 sm:pt-14">
+        <main className="relative z-20 mx-auto flex max-w-xl flex-col px-6 pb-16 pt-16 sm:pt-20">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center"
+          >
+            <div
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
+              }}
+              className="h-[2px] w-[min(640px,62vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
+            />
+          </div>
           <div className="mb-8">
             <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">
               Étape 01 sur 03 · Configuration Agence
@@ -687,7 +685,19 @@ function OnboardingContent() {
 
       {/* ÉTAPE 2 : VOTRE FLOTTE */}
       {step === 2 && (
-        <main className="relative z-20 mx-auto flex max-w-2xl flex-col px-6 pb-16 pt-10 sm:pt-14">
+        <main className="relative z-20 mx-auto flex max-w-2xl flex-col px-6 pb-16 pt-16 sm:pt-20">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center"
+          >
+            <div
+              style={{
+                background:
+                  "linear-gradient(90deg, transparent 0%, #FFFFFF 5%, #FFFFFF 95%, transparent 100%)",
+              }}
+              className="h-[2px] w-[min(640px,62vw)] rounded-full shadow-[0_0_8px_1px_rgba(255,255,255,0.45)]"
+            />
+          </div>
           <div className="mb-8">
             <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">
               Étape 02 sur 03 · Sélection des modèles 3D

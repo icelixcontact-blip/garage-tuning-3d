@@ -167,37 +167,39 @@ export function ShowroomPaywall({
     >
       {confirmClose ? (
         /* Pop-up de dernière chance -15 % */
-        <div className="relative my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-[#262626] bg-[#0B0B0E] px-5 pb-6 pt-9 text-center text-[#F5F5F5] shadow-[0_32px_100px_rgba(0,0,0,0.95)] sm:px-10 sm:pb-8 sm:pt-11">
+        <div className="relative my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-amber-400/25 bg-[#0B0B0E] px-5 pb-6 pt-9 text-center text-[#F5F5F5] shadow-[0_32px_100px_rgba(0,0,0,0.95)] sm:px-10 sm:pb-8 sm:pt-11">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent shadow-[0_0_18px_rgba(255,255,255,0.55)]"
+            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/80 to-transparent shadow-[0_0_18px_rgba(251,191,36,0.5)]"
           />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "radial-gradient(ellipse 64% 40% at 50% 0%, rgba(255,255,255,0.08) 0%, transparent 72%)",
+                "radial-gradient(ellipse 64% 40% at 50% 0%, rgba(251,191,36,0.12) 0%, rgba(16,185,129,0.05) 48%, transparent 76%)",
             }}
           />
           <div className="relative">
-            <p className="text-[11px] font-medium uppercase tracking-[0.26em] text-[#8A8A94]">
+            <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300">
               OFFRE UNIQUE · DERNIÈRE CHANCE
-            </p>
-            <h2 className="mt-3 text-[26px] font-medium leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
-              {displayAgencyName}, profitez de -15 % avant de partir
+            </span>
+            <h2 className="mt-4 text-[26px] font-medium leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+              {displayAgencyName}, profitez de{" "}
+              <span className="font-semibold text-amber-300">-15 %</span> avant
+              de partir
             </h2>
             <p className="mx-auto mt-3 max-w-lg text-[14px] leading-relaxed text-[#A3A3A3]">
               Vos véhicules, couleurs, tarifs kilométriques et disponibilités
               sont prêts à être publiés.
             </p>
 
-            <div className="mt-7 rounded-xl border border-white/10 bg-[#111] p-5 text-left sm:p-6">
+            <div className="mt-7 rounded-xl border border-emerald-400/35 bg-[#101215] p-5 text-left shadow-[0_0_28px_rgba(16,185,129,0.12),inset_0_1px_0_rgba(251,191,36,0.2)] sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
                   {exitPlan.label}
                 </p>
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#050507]">
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-400/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300">
                   -15 % appliqués automatiquement
                 </span>
               </div>
@@ -210,10 +212,10 @@ export function ShowroomPaywall({
                 </span>
                 <span className="text-[13px] text-[#A3A3A3]">/an</span>
               </div>
-              <ul className="mt-4 grid grid-cols-1 gap-2 border-t border-white/10 pt-4 text-[12.5px] text-[#D4D4D8] sm:grid-cols-2">
+              <ul className="mt-4 grid grid-cols-1 gap-2 border-t border-white/10 pt-4 text-[12.5px] text-[#E4E4E7] sm:grid-cols-2">
                 {exitPlan.features.map((f) => (
                   <li key={f} className="flex items-start gap-2">
-                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/80" />
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
                     <span>{f}</span>
                   </li>
                 ))}
@@ -230,7 +232,7 @@ export function ShowroomPaywall({
               type="button"
               disabled={loading}
               onClick={() => handleCheckout(true)}
-              className="mt-6 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-white px-7 text-[14px] font-semibold tracking-[0.02em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+              className="mt-6 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-7 text-[14px] font-semibold tracking-[0.02em] text-[#04140D] shadow-[0_0_24px_rgba(52,211,153,0.28)] transition-[transform,background-color,box-shadow] duration-150 hover:bg-emerald-300 hover:shadow-[0_0_38px_rgba(52,211,153,0.52)] active:scale-[0.98] disabled:opacity-50"
             >
               <span>
                 {loading

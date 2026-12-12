@@ -116,7 +116,9 @@ export function FleetStudioApp() {
   const [demoPopupVisible, setDemoPopupVisible] = useState(false);
   const [demoPopupDismissed, setDemoPopupDismissed] = useState(false);
   const [agencyNameInput, setAgencyNameInput] = useState("");
+  const [agencyDialCode, setAgencyDialCode] = useState("+33");
   const [agencyWhatsappInput, setAgencyWhatsappInput] = useState("");
+  const [agencyLogoDataUrl, setAgencyLogoDataUrl] = useState<string | null>(null);
   const [agencyAuth, setAgencyAuth] = useState<AgencyAuthInfo | null>(null);
   const [agencyFleetIds, setAgencyFleetIds] = useState<string[]>(() =>
     FLEET.map((c) => c.id)
@@ -178,12 +180,14 @@ export function FleetStudioApp() {
     if (draft.agencyName) {
       setAgencyNameInput(draft.agencyName);
     }
+    if (draft.dialCode) {
+      setAgencyDialCode(draft.dialCode);
+    }
     if (draft.whatsappNumber) {
-      setAgencyWhatsappInput(
-        draft.whatsappNumber.startsWith("+")
-          ? draft.whatsappNumber
-          : `${draft.dialCode} ${draft.whatsappNumber}`.trim()
-      );
+      setAgencyWhatsappInput(draft.whatsappNumber);
+    }
+    if (draft.logoDataUrl) {
+      setAgencyLogoDataUrl(draft.logoDataUrl);
     }
 
     if (!isSupabaseConfigured) return;
@@ -225,10 +229,14 @@ export function FleetStudioApp() {
           try {
             const parsed = JSON.parse(savedOAuthDraft) as {
               agencyName?: string;
+              dialCode?: string;
               whatsapp?: string;
             };
             if (parsed.agencyName && !metaName) {
               setAgencyNameInput(parsed.agencyName);
+            }
+            if (parsed.dialCode) {
+              setAgencyDialCode(parsed.dialCode);
             }
             if (parsed.whatsapp && !metaWa) {
               setAgencyWhatsappInput(parsed.whatsapp);
@@ -702,11 +710,13 @@ export function FleetStudioApp() {
       saveOnboardingDraft({
         ...currentDraft,
         agencyName: agencyNameInput.trim(),
+        dialCode: agencyDialCode,
         whatsappNumber: agencyWhatsappInput.trim(),
+        logoDataUrl: agencyLogoDataUrl,
       });
       setAgencyFlow("vehicles");
     },
-    [agencyNameInput, agencyWhatsappInput]
+    [agencyNameInput, agencyDialCode, agencyWhatsappInput, agencyLogoDataUrl]
   );
 
   const handleVehiclesContinue = useCallback(() => {
@@ -753,7 +763,7 @@ export function FleetStudioApp() {
     return raw > Math.floor(slotCount / 2) ? raw - slotCount : raw;
   };
   return (
-    <div id="top" className="min-h-dvh bg-[#0A0A0A] text-[#F5F5F5]">
+    <div id="top" className="min-h-dvh bg-[#020305] text-[#F5F5F5]">
       {view === "carousel" && (
         <LandingNavbar
           locale={locale}
@@ -943,18 +953,30 @@ export function FleetStudioApp() {
           </div>
         </section>
 
-        <LandingActionSection
-          locale={locale}
-          sending={false}
-          onCreateShowroom={handleOpenAgencyOnboarding}
-        />
+        <div className="relative overflow-hidden bg-[#020305]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{
+              background: [
+                "radial-gradient(ellipse 68% 42% at 50% 0%, rgba(235, 245, 255, 0.28) 0%, rgba(165, 194, 232, 0.13) 44%, transparent 74%)",
+                "radial-gradient(ellipse 64% 48% at 50% 34%, rgba(200, 218, 240, 0.16) 0%, rgba(72, 84, 102, 0.16) 38%, rgba(8, 10, 14, 0.92) 70%, #020305 100%)",
+                "linear-gradient(to bottom, #07090d 0%, #0d1118 42%, #04060a 78%, #020305 100%)",
+              ].join(", "),
+            }}
+          />
+          <LandingActionSection
+            locale={locale}
+            sending={false}
+            onCreateShowroom={handleOpenAgencyOnboarding}
+          />
+          <LandingFooter
+            locale={locale}
+            onOpenLegal={setLegalModal}
+            onScrollToDemo={scrollToDemo}
+          />
+        </div>
       </main>
-
-      <LandingFooter
-        locale={locale}
-        onOpenLegal={setLegalModal}
-        onScrollToDemo={scrollToDemo}
-      />
 
       {/* CANVAS CONFIGURATEUR 3D PERSISTANT (moteur 3D intact) */}
       {(prewarmStudio || view === "studio") && (
@@ -1015,7 +1037,7 @@ export function FleetStudioApp() {
                       {displayAgencyName}
                     </span>
                     <span className="hidden rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#E5E5E5] sm:inline-flex">
-                      Édition Agence
+                      Étape 04 / 04 · Édition Agence
                     </span>
                   </div>
                 </>
@@ -1734,14 +1756,18 @@ export function FleetStudioApp() {
             </div>
           )}
 
-          {/* 2. ONBOARDING AGENCE PLEIN ÉCRAN */}
+          {/* 2. ONBOARDING AGENCE PLEIN ÉCRAN (ÉTAPES 1 & 2) */}
           {agencyFlow === "account" && (
             <AgencyAccountScreen
               agencyName={agencyNameInput}
+              dialCode={agencyDialCode}
               whatsapp={agencyWhatsappInput}
+              logoDataUrl={agencyLogoDataUrl}
               authInfo={agencyAuth}
               onChangeAgencyName={setAgencyNameInput}
+              onChangeDialCode={setAgencyDialCode}
               onChangeWhatsapp={setAgencyWhatsappInput}
+              onChangeLogo={setAgencyLogoDataUrl}
               onComplete={handleAccountComplete}
               onClose={() => setAgencyFlow("idle")}
             />
@@ -1774,7 +1800,11 @@ export function FleetStudioApp() {
             open={agencyFlow === "paywall"}
             onClose={() => setAgencyFlow("studio-edit")}
             agencyName={displayAgencyName}
-            whatsappPhone={agencyWhatsappInput.trim()}
+            whatsappPhone={
+              agencyWhatsappInput.trim().startsWith("+")
+                ? agencyWhatsappInput.trim()
+                : `${agencyDialCode}${agencyWhatsappInput.replace(/[^\d]/g, "")}`
+            }
             userId={agencyAuth?.userId || ""}
             email={agencyAuth?.email || ""}
           />

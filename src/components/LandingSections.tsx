@@ -677,14 +677,14 @@ export function LandingActionSection({
   const faq = FAQ_COPY[locale];
 
   return (
-    <section className={`${GeistSans.className} mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32`}>
+    <section className={`${GeistSans.className} relative z-10 mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32`}>
       <div className="text-center">
         <h2 className="text-[26px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[34px]">
           {t.landing.stepsTitle}
         </h2>
       </div>
 
-      <ol className="mt-12 grid grid-cols-1 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212] md:grid-cols-3 md:divide-x md:divide-y-0">
+      <ol className="mt-12 grid grid-cols-1 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]/85 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md md:grid-cols-3 md:divide-x md:divide-y-0">
         {steps.map((step, index) => (
           <li key={index} className="flex flex-col gap-3 p-7 sm:p-8">
             <span className="text-[12px] font-medium tabular-nums tracking-[0.14em] text-[#A3A3A3]">
@@ -699,7 +699,7 @@ export function LandingActionSection({
         <h3 className="text-center text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[24px]">
           {faq.title}
         </h3>
-        <div className="mt-6 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]">
+        <div className="mt-6 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]/85 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md">
           {faq.items.map((item) => (
             <details key={item.q} className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-[15px] text-[#F5F5F5] marker:hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 [&::-webkit-details-marker]:hidden">
@@ -743,7 +743,7 @@ export function LandingFooter({ locale, onOpenLegal, onScrollToDemo }: LandingFo
     "text-left transition-colors duration-150 hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:underline";
 
   return (
-    <footer className={`${GeistSans.className} border-t border-[#262626]`}>
+    <footer className={`${GeistSans.className} relative z-10 border-t border-[#262626] bg-[#050608]/60 backdrop-blur-sm`}>
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-6 py-12 text-[13px] text-[#A3A3A3] sm:grid-cols-3 sm:px-10">
         <div className="flex flex-col gap-3">
           <FleetLogo />
