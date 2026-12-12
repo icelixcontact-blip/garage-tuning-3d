@@ -2,8 +2,31 @@
 
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Calendar, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Lock,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { ShowroomPaywall } from "./ShowroomPaywall";
+import {
+  AgencyAccountScreen,
+  AgencyAuthInfo,
+  AgencyTransitionScreen,
+  AgencyVehicleConfig,
+  AgencyVehicleSelectionScreen,
+  MileageTierKey,
+  OAUTH_DRAFT_STORAGE_KEY,
+  OAUTH_RESUME_STORAGE_KEY,
+  createDefaultVehicleConfig,
+  getDisplayAgencyName,
+} from "./AgencyOnboardingFlow";
 import { FleetLogo } from "./FleetLogo";
 import {
   LandingActionSection,
@@ -36,6 +59,9 @@ import {
   findOverlappingBooking,
   insertWhatsAppBookingRequest,
   isSupabaseConfigured,
+  loadOnboardingDraft,
+  saveOnboardingDraft,
+  slugifyAgencyName,
   supabase,
 } from "@/lib/supabase";
 
@@ -61,28 +87,50 @@ function startOfLocalDay(d: Date): Date {
   return copy;
 }
 
+function formatDateKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+type AgencyFlowStep =
+  | "idle"
+  | "account"
+  | "vehicles"
+  | "studio-edit"
+  | "transition"
+  | "paywall";
+
 export function FleetStudioApp() {
   const [locale, setLocale] = useState<Locale>("fr");
   const [view, setView] = useState<"carousel" | "studio">("carousel");
   const [heroReady, setHeroReady] = useState<boolean>(false);
   const [prewarmStudio, setPrewarmStudio] = useState<boolean>(false);
-  const [studioReadyVehicles, setStudioReadyVehicles] = useState<Record<string, boolean>>({});
+  const [studioReadyVehicles, setStudioReadyVehicles] = useState<
+    Record<string, boolean>
+  >({});
   const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
-  const [sendingOnboardingWa, setSendingOnboardingWa] = useState(false);
-  const [agencyFlow, setAgencyFlow] = useState<
-    "idle" | "prompt" | "onboarding" | "paywall"
-  >("idle");
-  const [onboardingStep, setOnboardingStep] = useState<1 | 2 | 3>(1);
+
+  const [agencyFlow, setAgencyFlow] = useState<AgencyFlowStep>("idle");
+  const [demoPopupVisible, setDemoPopupVisible] = useState(false);
+  const [demoPopupDismissed, setDemoPopupDismissed] = useState(false);
   const [agencyNameInput, setAgencyNameInput] = useState("");
   const [agencyWhatsappInput, setAgencyWhatsappInput] = useState("");
+  const [agencyAuth, setAgencyAuth] = useState<AgencyAuthInfo | null>(null);
   const [agencyFleetIds, setAgencyFleetIds] = useState<string[]>(() =>
     FLEET.map((c) => c.id)
   );
-  const [agencyAvailability, setAgencyAvailability] = useState<string>("7j/7");
+  const [agencyVehicleConfigs, setAgencyVehicleConfigs] = useState<
+    Record<string, AgencyVehicleConfig>
+  >(() => {
+    const initial: Record<string, AgencyVehicleConfig> = {};
+    for (const car of FLEET) {
+      initial[car.id] = createDefaultVehicleConfig(car);
+    }
+    return initial;
+  });
 
   const totalVehicles = FLEET.length;
 
-  // Duplication virtuelle pour < 4 véhicules afin de garantir une boucle fluide 3 voitures sans saut visuel
   const carouselSlots = useMemo(() => {
     if (totalVehicles <= 1) return FLEET;
     if (totalVehicles < 4) return [...FLEET, ...FLEET];
@@ -103,7 +151,6 @@ export function FleetStudioApp() {
       : 0;
   const activeCar = FLEET[activeIndex];
 
-  // Configuration Studio 3D
   const [paintId, setPaintId] = useState<PaintKey>(
     activeCar?.defaultPaint ?? "lapiz"
   );
@@ -118,12 +165,85 @@ export function FleetStudioApp() {
   });
   const [sendingWa, setSendingWa] = useState(false);
 
-  // Créneaux en direct depuis `bookings` pour le mini-calendrier 3D de chaque voiture
   const [liveBookings, setLiveBookings] = useState<BookingRecord[]>([]);
   const [calendarPage, setCalendarPage] = useState<number>(0);
   const [bookingFeedback, setBookingFeedback] = useState<string | null>(null);
 
   const t = COPY[locale];
+
+  useEffect(() => {
+    const draft = loadOnboardingDraft();
+    if (draft.agencyName) {
+      setAgencyNameInput(draft.agencyName);
+    }
+    if (draft.whatsappNumber) {
+      setAgencyWhatsappInput(
+        draft.whatsappNumber.startsWith("+")
+          ? draft.whatsappNumber
+          : `${draft.dialCode} ${draft.whatsappNumber}`.trim()
+      );
+    }
+
+    if (!isSupabaseConfigured) return;
+
+    const resumeGoogleIfNeeded = async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data?.session?.user;
+      if (!user) return;
+
+      const provider =
+        user.app_metadata?.provider === "google" ? "google" : "email";
+      const metaName =
+        typeof user.user_metadata?.agency_name === "string"
+          ? user.user_metadata.agency_name
+          : "";
+      const metaWa =
+        typeof user.user_metadata?.whatsapp_phone === "string"
+          ? user.user_metadata.whatsapp_phone
+          : "";
+
+      setAgencyAuth({
+        userId: user.id,
+        email: user.email || "",
+        provider,
+      });
+
+      if (metaName) setAgencyNameInput(metaName);
+      if (metaWa) setAgencyWhatsappInput(metaWa);
+
+      if (
+        typeof window !== "undefined" &&
+        window.sessionStorage.getItem(OAUTH_RESUME_STORAGE_KEY) === "1"
+      ) {
+        window.sessionStorage.removeItem(OAUTH_RESUME_STORAGE_KEY);
+        const savedOAuthDraft = window.sessionStorage.getItem(
+          OAUTH_DRAFT_STORAGE_KEY
+        );
+        if (savedOAuthDraft) {
+          try {
+            const parsed = JSON.parse(savedOAuthDraft) as {
+              agencyName?: string;
+              whatsapp?: string;
+            };
+            if (parsed.agencyName && !metaName) {
+              setAgencyNameInput(parsed.agencyName);
+            }
+            if (parsed.whatsapp && !metaWa) {
+              setAgencyWhatsappInput(parsed.whatsapp);
+            }
+          } catch {
+            // Ignore
+          }
+          window.sessionStorage.removeItem(OAUTH_DRAFT_STORAGE_KEY);
+        }
+        setPrewarmStudio(true);
+        setView("studio");
+        setAgencyFlow("account");
+      }
+    };
+
+    resumeGoogleIfNeeded();
+  }, []);
 
   const refreshBookings = useCallback(async () => {
     const rows = await fetchLiveBookings();
@@ -152,7 +272,6 @@ export function FleetStudioApp() {
     };
   }, [refreshBookings]);
 
-  // Créneaux filtrés uniquement pour la voiture active dans le configurateur 3D
   const activeCarBookings = useMemo(
     () =>
       activeCar
@@ -161,7 +280,6 @@ export function FleetStudioApp() {
     [liveBookings, activeCar]
   );
 
-  // Grille de 14 jours du mini-calendrier en direct pour la voiture active
   const miniCalendarDays = useMemo(() => {
     const base = startOfLocalDay(new Date());
     base.setDate(base.getDate() + calendarPage * 7);
@@ -189,6 +307,7 @@ export function FleetStudioApp() {
 
       return {
         date: dayDate,
+        dateKey: formatDateKey(dayDate),
         dayNumber: dayDate.getDate(),
         weekdayShort: dayDate
           .toLocaleDateString(locale === "fr" ? "fr-FR" : "en-US", {
@@ -206,11 +325,12 @@ export function FleetStudioApp() {
     });
   }, [calendarPage, bookingStart, days, activeCarBookings, locale]);
 
-  // Vérifie en direct si la sélection actuelle chevauche un créneau déjà pris dans `bookings`
   const currentSelectionConflict = useMemo(() => {
     if (!activeCar) return undefined;
     const parsedStart = new Date(bookingStart);
-    const startObj = Number.isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+    const startObj = Number.isNaN(parsedStart.getTime())
+      ? new Date()
+      : parsedStart;
     const endObj = new Date(startObj.getTime() + days * 24 * 60 * 60 * 1000);
     return findOverlappingBooking(activeCarBookings, {
       car_id: activeCar.id,
@@ -234,7 +354,6 @@ export function FleetStudioApp() {
     [bookingStart]
   );
 
-  // Verrouille le scroll de la landing page uniquement lorsque le Configurateur 3D ou la modale légale est ouvert
   useEffect(() => {
     if (view === "studio" || legalModal !== null) {
       const prevOverflow = document.body.style.overflow;
@@ -245,7 +364,6 @@ export function FleetStudioApp() {
     }
   }, [view, legalModal]);
 
-  // Préchargement léger des images HD WebP du showroom (face + biais) dès l'ouverture
   useEffect(() => {
     for (const car of FLEET) {
       const front = new window.Image();
@@ -255,13 +373,15 @@ export function FleetStudioApp() {
     }
   }, []);
 
-  // Préchargement léger des autres .glb uniquement après l'arrivée complète de la Porsche 3D (zéro lag à l'ouverture)
   useEffect(() => {
     if (!heroReady) return;
     let cancelled = false;
     let idleId: number | undefined;
     const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number }
+      ) => number;
       cancelIdleCallback?: (id: number) => void;
     };
 
@@ -295,6 +415,28 @@ export function FleetStudioApp() {
     };
   }, [heroReady]);
 
+  const studioReady = Boolean(activeCar && studioReadyVehicles[activeCar.id]);
+
+  useEffect(() => {
+    if (
+      view !== "studio" ||
+      agencyFlow !== "idle" ||
+      !studioReady ||
+      demoPopupDismissed
+    ) {
+      setDemoPopupVisible(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setDemoPopupVisible(true);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [view, agencyFlow, studioReady, demoPopupDismissed]);
+
   const stepCarousel = useCallback(
     (delta: number) => {
       if (view !== "carousel" || slotCount <= 1) return;
@@ -309,24 +451,25 @@ export function FleetStudioApp() {
     [slotCount, totalVehicles, view]
   );
 
-  const handleSelectStudioCar = useCallback(
-    (vehicleIdx: number) => {
-      setVirtualIndex(vehicleIdx);
-      setPaintId(FLEET[vehicleIdx]?.defaultPaint ?? "lapiz");
-      setBookingFeedback(null);
-    },
-    []
-  );
+  const handleSelectStudioCar = useCallback((vehicleIdx: number) => {
+    setVirtualIndex(vehicleIdx);
+    setPaintId(FLEET[vehicleIdx]?.defaultPaint ?? "lapiz");
+    setBookingFeedback(null);
+  }, []);
 
   const handleEnterStudio = useCallback(() => {
     if (view !== "carousel" || !activeCar) return;
     setPaintId(activeCar.defaultPaint);
     setBookingFeedback(null);
+    setDemoPopupDismissed(false);
+    setDemoPopupVisible(false);
     setPrewarmStudio(true);
     setView("studio");
   }, [view, activeCar]);
 
   const handleBackToCarousel = useCallback(() => {
+    setDemoPopupVisible(false);
+    setAgencyFlow("idle");
     setView("carousel");
   }, []);
 
@@ -351,13 +494,12 @@ export function FleetStudioApp() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  // Navigation clavier sur le carrousel (et Échap pour fermer le configurateur 3D)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (legalModal !== null) return;
 
       if (view === "studio") {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && agencyFlow === "idle") {
           handleBackToCarousel();
         }
         return;
@@ -380,7 +522,7 @@ export function FleetStudioApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, legalModal, stepCarousel, handleBackToCarousel]);
+  }, [view, legalModal, agencyFlow, stepCarousel, handleBackToCarousel]);
 
   async function handleWhatsAppRequest() {
     if (sendingWa || !activeCar) return;
@@ -398,7 +540,9 @@ export function FleetStudioApp() {
     setSendingWa(true);
     try {
       const parsedStart = new Date(bookingStart);
-      const startObj = Number.isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+      const startObj = Number.isNaN(parsedStart.getTime())
+        ? new Date()
+        : parsedStart;
       const endObj = new Date(startObj.getTime() + days * 24 * 60 * 60 * 1000);
       const startIso = startObj.toISOString();
       const endIso = endObj.toISOString();
@@ -439,35 +583,154 @@ export function FleetStudioApp() {
       if (data?.url) {
         window.open(data.url, "_blank", "noopener,noreferrer");
       }
-      setAgencyFlow("prompt");
     } finally {
       setSendingWa(false);
     }
   }
 
-  async function handleCreateShowroomRequest() {
-    if (sendingOnboardingWa) return;
-    setSendingOnboardingWa(true);
-    try {
-      const res = await fetch("/api/whatsapp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "onboarding",
-          locale,
-        }),
-      });
-      const data = await res.json();
-      if (data?.url) {
-        window.open(data.url, "_blank", "noopener,noreferrer");
-      }
-      setAgencyFlow("prompt");
-    } finally {
-      setSendingOnboardingWa(false);
-    }
+  function handleOpenAgencyOnboarding() {
+    setDemoPopupVisible(false);
+    setPrewarmStudio(true);
+    setView("studio");
+    setAgencyFlow("account");
   }
 
+  const updateActiveVehicleConfig = useCallback(
+    (updater: (prev: AgencyVehicleConfig) => AgencyVehicleConfig) => {
+      if (!activeCar) return;
+      setAgencyVehicleConfigs((prev) => {
+        const current =
+          prev[activeCar.id] ?? createDefaultVehicleConfig(activeCar);
+        return {
+          ...prev,
+          [activeCar.id]: updater(current),
+        };
+      });
+    },
+    [activeCar]
+  );
+
+  const handleToggleAgencyColor = useCallback(
+    (colorId: PaintKey) => {
+      updateActiveVehicleConfig((cfg) => {
+        const exists = cfg.enabledColors.includes(colorId);
+        if (exists) {
+          if (cfg.enabledColors.length <= 1) return cfg;
+          const next = cfg.enabledColors.filter((c) => c !== colorId);
+          if (paintId === colorId && next[0]) {
+            setPaintId(next[0]);
+          }
+          return { ...cfg, enabledColors: next };
+        }
+        setPaintId(colorId);
+        return { ...cfg, enabledColors: [...cfg.enabledColors, colorId] };
+      });
+    },
+    [updateActiveVehicleConfig, paintId]
+  );
+
+  const handleAgencyBasePriceChange = useCallback(
+    (raw: string) => {
+      const parsed = Math.max(1, Math.round(Number(raw) || 0));
+      updateActiveVehicleConfig((cfg) => ({ ...cfg, basePrice: parsed }));
+    },
+    [updateActiveVehicleConfig]
+  );
+
+  const handleToggleMileageTier = useCallback(
+    (tierKey: MileageTierKey) => {
+      updateActiveVehicleConfig((cfg) => {
+        const enabledCount = cfg.mileageTiers.filter((t) => t.enabled).length;
+        return {
+          ...cfg,
+          mileageTiers: cfg.mileageTiers.map((t) => {
+            if (t.key !== tierKey) return t;
+            if (t.enabled && enabledCount <= 1) return t;
+            return { ...t, enabled: !t.enabled };
+          }),
+        };
+      });
+    },
+    [updateActiveVehicleConfig]
+  );
+
+  const handleMileageTierPriceChange = useCallback(
+    (tierKey: MileageTierKey, raw: string) => {
+      const parsed = Math.max(0, Math.round(Number(raw) || 0));
+      updateActiveVehicleConfig((cfg) => ({
+        ...cfg,
+        mileageTiers: cfg.mileageTiers.map((t) =>
+          t.key === tierKey ? { ...t, priceSupplement: parsed } : t
+        ),
+      }));
+    },
+    [updateActiveVehicleConfig]
+  );
+
+  const handleToggleAgencyDate = useCallback(
+    (dateKey: string) => {
+      updateActiveVehicleConfig((cfg) => {
+        const isBlocked = cfg.blockedDates.includes(dateKey);
+        return {
+          ...cfg,
+          blockedDates: isBlocked
+            ? cfg.blockedDates.filter((d) => d !== dateKey)
+            : [...cfg.blockedDates, dateKey],
+        };
+      });
+    },
+    [updateActiveVehicleConfig]
+  );
+
+  const handleToggleAgencyVehicleSelection = useCallback((carId: string) => {
+    setAgencyFleetIds((prev) =>
+      prev.includes(carId)
+        ? prev.length > 1
+          ? prev.filter((id) => id !== carId)
+          : prev
+        : [...prev, carId]
+    );
+  }, []);
+
+  const handleAccountComplete = useCallback(
+    (auth: AgencyAuthInfo) => {
+      setAgencyAuth(auth);
+      const currentDraft = loadOnboardingDraft();
+      saveOnboardingDraft({
+        ...currentDraft,
+        agencyName: agencyNameInput.trim(),
+        whatsappNumber: agencyWhatsappInput.trim(),
+      });
+      setAgencyFlow("vehicles");
+    },
+    [agencyNameInput, agencyWhatsappInput]
+  );
+
+  const handleVehiclesContinue = useCallback(() => {
+    const firstId = agencyFleetIds[0] ?? FLEET[0]?.id;
+    const firstIdx = FLEET.findIndex((c) => c.id === firstId);
+    if (firstIdx >= 0) {
+      setVirtualIndex(firstIdx);
+      const cfg = agencyVehicleConfigs[FLEET[firstIdx].id];
+      setPaintId(cfg?.enabledColors[0] ?? FLEET[firstIdx].defaultPaint);
+    }
+    setAgencyFlow("studio-edit");
+  }, [agencyFleetIds, agencyVehicleConfigs]);
+
+  const handleTransitionFinished = useCallback(() => {
+    setAgencyFlow("paywall");
+  }, []);
+
   if (!activeCar) return null;
+
+  const displayAgencyName = getDisplayAgencyName(agencyNameInput);
+  const agencySlugPreview = slugifyAgencyName(displayAgencyName);
+  const isAgencyStudioMode =
+    agencyFlow === "studio-edit" ||
+    agencyFlow === "transition" ||
+    agencyFlow === "paywall";
+  const activeAgencyConfig =
+    agencyVehicleConfigs[activeCar.id] ?? createDefaultVehicleConfig(activeCar);
 
   const totalPrice = computeDynamicPrice(activeCar, days, mileageValue);
   const dayUnitShort = locale === "fr" ? "j" : "d";
@@ -476,7 +739,10 @@ export function FleetStudioApp() {
   const availableSwatches = PAINT_SWATCHES.filter((s) =>
     activeCar.colors.includes(s.id)
   );
-  const studioReady = Boolean(studioReadyVehicles[activeCar.id]);
+
+  const studioHeaderCars = isAgencyStudioMode
+    ? FLEET.filter((c) => agencyFleetIds.includes(c.id))
+    : FLEET;
 
   const getCircularOffset = (idx: number, baseIdx: number) => {
     if (slotCount <= 1) return 0;
@@ -485,7 +751,6 @@ export function FleetStudioApp() {
   };
   return (
     <div id="top" className="min-h-dvh bg-[#0A0A0A] text-[#F5F5F5]">
-      {/* NAVBAR MINIMALISTE LANDING PAGE (masquée lorsque le Configurateur 3D plein écran est actif) */}
       {view === "carousel" && (
         <LandingNavbar
           locale={locale}
@@ -496,7 +761,6 @@ export function FleetStudioApp() {
       )}
 
       <main>
-        {/* SECTION 1 : HERO */}
         <LandingHero
           locale={locale}
           active={view === "carousel"}
@@ -504,13 +768,11 @@ export function FleetStudioApp() {
           onHeroReady={handleHeroReady}
         />
 
-        {/* SECTION 2 : CHOISISSEZ VOTRE VOITURE (100% HTML/CSS + IMAGES, ZÉRO 3D) */}
         <section
           id="demo"
           aria-label={t.chooseVehicle}
           className="relative h-[86svh] min-h-[620px] max-h-[920px] w-full scroll-mt-16 overflow-hidden border-y border-[#262626] bg-[#050507] text-[#FFFFFF] select-none"
         >
-          {/* Fond studio garage (z-0) — contient déjà la barre LED, le titre et FLEETSTUDIO */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={SHOWROOM_BG_IMAGE}
@@ -522,13 +784,11 @@ export function FleetStudioApp() {
             className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center"
           />
 
-          {/* Léger dégradé sombre tout en bas pour la lisibilité des infos véhicule */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[28%] bg-gradient-to-t from-[#050507]/95 via-[#050507]/55 to-transparent"
           />
 
-          {/* Flèche gauche discrète */}
           {totalVehicles > 1 && (
             <button
               type="button"
@@ -540,7 +800,6 @@ export function FleetStudioApp() {
             </button>
           )}
 
-          {/* Flèche droite discrète */}
           {totalVehicles > 1 && (
             <button
               type="button"
@@ -552,7 +811,6 @@ export function FleetStudioApp() {
             </button>
           )}
 
-          {/* Carrousel des 3 voitures alignées sur la ligne de sol (z-10) */}
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden">
             <div className="relative flex h-full w-full items-center justify-center translate-y-[11%]">
               {carouselSlots.map((car, slotIdx) => {
@@ -581,7 +839,9 @@ export function FleetStudioApp() {
                       transform: `translate3d(${translateX}, ${translateY}, 0)`,
                     }}
                     className={`absolute flex w-[min(54vw,560px)] items-center justify-center will-change-transform ${
-                      wrapped ? "transition-none" : "transition-all duration-500 ease-out"
+                      wrapped
+                        ? "transition-none"
+                        : "transition-all duration-500 ease-out"
                     } ${
                       isCenter
                         ? "z-20"
@@ -600,7 +860,9 @@ export function FleetStudioApp() {
                         }
                       }}
                       className={`relative flex w-full flex-col items-center ${
-                        wrapped ? "transition-none" : "transition-all duration-500 ease-out"
+                        wrapped
+                          ? "transition-none"
+                          : "transition-all duration-500 ease-out"
                       } ${
                         isVisible
                           ? "pointer-events-auto cursor-pointer"
@@ -613,9 +875,7 @@ export function FleetStudioApp() {
                             : "scale-75 opacity-0"
                       }`}
                     >
-                      {/* Voiture principale posée sur la ligne de sol */}
                       <div className="relative z-10 aspect-[4/3] w-full overflow-hidden">
-                        {/* Ombre douce de contact sous les pneus */}
                         <div
                           aria-hidden="true"
                           style={{
@@ -635,7 +895,6 @@ export function FleetStudioApp() {
                         />
                       </div>
 
-                      {/* Reflet miroir au sol en CSS pur */}
                       <div
                         aria-hidden="true"
                         className="pointer-events-none -mt-2 aspect-[4/1.65] w-full select-none overflow-hidden opacity-40 [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.85)_0%,transparent_65%)]"
@@ -657,7 +916,6 @@ export function FleetStudioApp() {
             </div>
           </div>
 
-          {/* Infos véhicule + bouton blanc arrondi CONFIGURER en bas au centre (z-30) */}
           <div className="pointer-events-none absolute inset-x-0 bottom-7 z-30 flex flex-col items-center gap-3.5 px-4 sm:bottom-9">
             <div className="text-center">
               <p className="text-[11px] font-normal uppercase tracking-[0.28em] text-[#A1A1AA]">
@@ -682,25 +940,23 @@ export function FleetStudioApp() {
           </div>
         </section>
 
-        {/* SECTION 3 : PASSAGE À L'ACTION */}
         <LandingActionSection
           locale={locale}
-          sending={sendingOnboardingWa}
-          onCreateShowroom={handleCreateShowroomRequest}
+          sending={false}
+          onCreateShowroom={handleOpenAgencyOnboarding}
         />
       </main>
 
-      {/* FOOTER ULTRA-SOBRE SUR UNE LIGNE */}
       <LandingFooter locale={locale} onOpenLegal={setLegalModal} />
 
-      {/* CANVAS CONFIGURATEUR 3D PERSISTANT (monté une seule fois, jamais détruit ni recréé) */}
+      {/* CANVAS CONFIGURATEUR 3D PERSISTANT (moteur 3D intact) */}
       {(prewarmStudio || view === "studio") && (
         <div
           aria-hidden={view !== "studio"}
           className={
             view === "studio"
               ? `pointer-events-auto visible fixed inset-0 z-50 bg-[#050507] opacity-100 transition-[filter,transform] duration-300 ${
-                  agencyFlow === "paywall" ? "blur-[4px] scale-[1.01]" : ""
+                  agencyFlow === "paywall" ? "blur-[5px] scale-[1.01]" : ""
                 }`
               : "pointer-events-none invisible fixed inset-0 -z-10 bg-[#050507] opacity-0"
           }
@@ -715,10 +971,9 @@ export function FleetStudioApp() {
           />
         </div>
       )}
-      {/* ÉCRAN 2 : INTERFACE CONFIGURATEUR 3D D'ORIGINE (PLEIN ÉCRAN) */}
+
       {view === "studio" && (
         <div className="pointer-events-none fixed inset-0 z-50 select-none text-[#FFFFFF]">
-          {/* Néon LED horizontal blanc au plafond (uniquement dans le Configurateur 3D) */}
           <div
             aria-hidden="true"
             className="pointer-events-none fixed inset-x-0 top-9 z-30 flex justify-center sm:top-10"
@@ -732,30 +987,66 @@ export function FleetStudioApp() {
             />
           </div>
 
-          {/* Header discret du Configurateur 3D : Retour Flotte + Logo FS + Sélecteur Voitures + Switch FR/EN */}
-          <header className="pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
-            <div className="flex items-center gap-6">
-              <button
-                type="button"
-                onClick={handleBackToCarousel}
-                className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50"
-              >
-                <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                <span>{t.backToFleet}</span>
-              </button>
-              <FleetLogo />
+          <header
+            className={`pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10 transition-[filter] duration-300 ${
+              agencyFlow === "paywall" ? "blur-[3px]" : ""
+            }`}
+          >
+            <div className="flex items-center gap-4 sm:gap-6">
+              {isAgencyStudioMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setAgencyFlow("vehicles")}
+                    className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF]"
+                  >
+                    <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Véhicules</span>
+                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[15px] font-semibold uppercase tracking-[0.2em] text-white">
+                      {displayAgencyName}
+                    </span>
+                    <span className="hidden rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#E5E5E5] sm:inline-flex">
+                      Édition Agence
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleBackToCarousel}
+                    className="inline-flex h-9 items-center gap-2 text-[13px] font-normal tracking-[0.06em] text-[#8A8A8E] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/50"
+                  >
+                    <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                    <span>{t.backToFleet}</span>
+                  </button>
+                  <FleetLogo />
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-3 sm:gap-5">
-              {/* Sélecteur rapide des voitures dans le Studio 3D (chaque voiture affiche son mini-calendrier en direct) */}
               <div className="hidden items-center gap-1.5 rounded-full border border-[#262626] bg-[#121212]/80 p-1 backdrop-blur-sm md:flex">
-                {FLEET.map((car, idx) => {
+                {studioHeaderCars.map((car) => {
+                  const fullIdx = FLEET.findIndex((c) => c.id === car.id);
                   const isCurrent = car.id === activeCar.id;
                   return (
                     <button
                       key={car.id}
                       type="button"
-                      onClick={() => handleSelectStudioCar(idx)}
+                      onClick={() => {
+                        if (fullIdx >= 0) {
+                          handleSelectStudioCar(fullIdx);
+                          if (isAgencyStudioMode) {
+                            const cfg = agencyVehicleConfigs[car.id];
+                            if (cfg?.enabledColors[0]) {
+                              setPaintId(cfg.enabledColors[0]);
+                            }
+                          }
+                        }
+                      }}
                       className={`rounded-full px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors ${
                         isCurrent
                           ? "bg-[#FFFFFF] font-medium text-[#050507]"
@@ -768,41 +1059,68 @@ export function FleetStudioApp() {
                 })}
               </div>
 
-              <div
-                role="group"
-                aria-label="Language"
-                className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
-              >
-                <button
-                  type="button"
-                  onClick={() => setLocale("fr")}
-                  className={`px-1.5 py-1 transition-colors duration-150 ${
-                    locale === "fr"
-                      ? "font-medium text-[#FFFFFF]"
-                      : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-                  }`}
+              {!isAgencyStudioMode && (
+                <div
+                  role="group"
+                  aria-label="Language"
+                  className="flex items-center gap-2 text-[12px] tracking-[0.14em]"
                 >
-                  FR
-                </button>
-                <span className="text-[#8A8A8E]/40" aria-hidden="true">
-                  /
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setLocale("en")}
-                  className={`px-1.5 py-1 transition-colors duration-150 ${
-                    locale === "en"
-                      ? "font-medium text-[#FFFFFF]"
-                      : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setLocale("fr")}
+                    className={`px-1.5 py-1 transition-colors duration-150 ${
+                      locale === "fr"
+                        ? "font-medium text-[#FFFFFF]"
+                        : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                    }`}
+                  >
+                    FR
+                  </button>
+                  <span className="text-[#8A8A8E]/40" aria-hidden="true">
+                    /
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLocale("en")}
+                    className={`px-1.5 py-1 transition-colors duration-150 ${
+                      locale === "en"
+                        ? "font-medium text-[#FFFFFF]"
+                        : "font-normal text-[#8A8A8E] hover:text-[#FFFFFF]"
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+              )}
             </div>
           </header>
 
-          {/* Voile de transition doux pendant le montage initial du modèle 3D */}
+          {isAgencyStudioMode && (
+            <div
+              className={`pointer-events-auto fixed left-6 top-16 z-30 flex flex-wrap items-center gap-2.5 rounded-full border border-white/15 bg-[#0B0B0E]/88 px-3.5 py-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-md transition-[filter] duration-300 sm:left-10 ${
+                agencyFlow === "paywall" ? "blur-[4px]" : ""
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#D4D4D8]">
+                <Lock className="h-3.5 w-3.5 text-white/75" />
+                <span>
+                  Aperçu <strong className="font-medium text-white">{displayAgencyName}</strong> — lien public verrouillé
+                </span>
+              </span>
+              <span className="hidden select-none rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10.5px] text-white/65 blur-[2.5px] lg:inline">
+                getfleetstudio.com/showroom/{agencySlugPreview}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAgencyFlow("transition")}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white px-3.5 text-[11px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
+              >
+                <span>Créer le showroom de {displayAgencyName}</span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
           <div
             aria-hidden={studioReady}
             className={`pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#050507] transition-opacity duration-300 ease-out ${
@@ -819,8 +1137,21 @@ export function FleetStudioApp() {
             </div>
           </div>
 
-          {/* En bas au centre : pastilles rondes de peinture OEM */}
-          <div className="pointer-events-none fixed inset-x-0 bottom-7 z-20 flex flex-col items-center gap-3 px-4">
+          <div
+            className={`pointer-events-none fixed inset-x-0 bottom-6 z-20 flex flex-col items-center gap-2.5 px-4 transition-[filter] duration-300 ${
+              agencyFlow === "paywall" ? "blur-[4px]" : ""
+            }`}
+          >
+            {isAgencyStudioMode && (
+              <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#26262E] bg-[#0B0B0E]/85 px-3 py-1 text-[11px] text-[#A3A3A3] backdrop-blur-sm">
+                <Info className="h-3 w-3 shrink-0 text-white/70" />
+                <span>
+                  Couleurs : activez uniquement les teintes disponibles chez{" "}
+                  {displayAgencyName}
+                </span>
+              </div>
+            )}
+
             <div
               role="radiogroup"
               aria-label="Finish"
@@ -829,6 +1160,54 @@ export function FleetStudioApp() {
               {availableSwatches.map((swatch) => {
                 const selected = swatch.id === paintId;
                 const label = getPaintLabel(swatch.id, locale);
+                const isEnabledInAgency =
+                  activeAgencyConfig.enabledColors.includes(swatch.id);
+
+                if (isAgencyStudioMode) {
+                  return (
+                    <div
+                      key={swatch.id}
+                      className="flex flex-col items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Aperçu 3D ${label}`}
+                        title={`Cliquer pour voir ${label} en 3D`}
+                        onClick={() => setPaintId(swatch.id)}
+                        style={{ backgroundColor: swatch.hex }}
+                        className={`relative h-7 w-7 rounded-full transition-all duration-150 active:scale-[0.94] ${
+                          selected
+                            ? "scale-110 ring-2 ring-[#FFFFFF] ring-offset-2 ring-offset-[#050507]"
+                            : "ring-1 ring-white/25 hover:opacity-100"
+                        } ${!isEnabledInAgency ? "opacity-30 grayscale-[40%]" : "opacity-100"}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAgencyColor(swatch.id)}
+                        title={
+                          isEnabledInAgency
+                            ? `Désactiver ${label} dans votre agence`
+                            : `Activer ${label} dans votre agence`
+                        }
+                        className={`inline-flex h-4 items-center gap-0.5 rounded-full border px-1.5 text-[9px] font-medium transition-colors ${
+                          isEnabledInAgency
+                            ? "border-white/50 bg-white text-[#050507]"
+                            : "border-[#33333C] bg-[#111116] text-[#71717A] hover:text-white"
+                        }`}
+                      >
+                        {isEnabledInAgency ? (
+                          <>
+                            <Check className="h-2.5 w-2.5 stroke-[2.8]" />
+                            <span>Actif</span>
+                          </>
+                        ) : (
+                          <span>Masqué</span>
+                        )}
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
                   <button
                     key={swatch.id}
@@ -852,465 +1231,549 @@ export function FleetStudioApp() {
               {getPaintLabel(paintId, locale)}
             </span>
           </div>
-
-          {/* À droite : contrôles studio + mini-calendrier en direct juste au-dessus du bouton "Réserver sur WhatsApp" */}
-          <aside className="pointer-events-auto fixed right-6 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[248px] flex-col gap-4 overflow-y-auto pr-1 sm:right-10 sm:top-1/2 sm:w-[272px] sm:-translate-y-1/2">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
-                {activeCar.brand}
-              </p>
-              <h2 className="mt-0.5 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
-                {activeCar.name}
-              </h2>
-            </div>
-
-            {/* Sélection Date & Heure de départ pour la réservation */}
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="studio-booking-start"
-                className="text-[12px] text-[#8A8A8E]"
-              >
-                {locale === "fr" ? "Départ souhaité" : "Pickup date & time"}
-              </label>
-              <input
-                id="studio-booking-start"
-                type="datetime-local"
-                value={bookingStart}
-                onChange={(e) => {
-                  setBookingFeedback(null);
-                  setBookingStart(e.target.value);
-                }}
-                className="h-9 w-full rounded-[8px] border border-[#262626] bg-[#121212]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
-              />
-            </div>
-
-            {/* Slider Durée continu : 1 à 14 jours */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between text-[12px]">
-                <span className="text-[#8A8A8E]">{t.duration}</span>
-                <span className="font-medium tabular-nums text-[#FFFFFF]">
-                  {formatDurationLabel(days, locale)}
-                </span>
+          {isAgencyStudioMode ? (
+            <aside
+              className={`pointer-events-auto fixed right-5 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[278px] flex-col gap-3.5 overflow-y-auto rounded-2xl border border-[#24242C] bg-[#0B0B0F]/90 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] backdrop-blur-md transition-[filter] duration-300 sm:right-8 sm:top-1/2 sm:w-[306px] sm:-translate-y-1/2 ${
+                agencyFlow === "paywall" ? "blur-[4px]" : ""
+              }`}
+            >
+              <div>
+                <p className="text-[10.5px] uppercase tracking-[0.22em] text-[#8A8A94]">
+                  {activeCar.brand} · Édition {displayAgencyName}
+                </p>
+                <h2 className="mt-0.5 text-[19px] font-medium tracking-[-0.01em] text-[#FFFFFF]">
+                  {activeCar.name}
+                </h2>
               </div>
-              <input
-                type="range"
-                min={MIN_RENTAL_DAYS}
-                max={MAX_RENTAL_DAYS}
-                step={1}
-                aria-label={t.duration}
-                value={days}
-                onChange={(e) => {
-                  setBookingFeedback(null);
-                  setDays(Number(e.target.value));
-                }}
-                style={getSliderTrackStyle(
-                  days,
-                  MIN_RENTAL_DAYS,
-                  MAX_RENTAL_DAYS
-                )}
-                className="studio-slider"
-              />
-              <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
-                {[1, 7, 14].map((preset) => (
+
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[#22222A] bg-[#111116]/90 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="agency-base-price"
+                    className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4D4D8]"
+                  >
+                    Prix de base / jour
+                  </label>
+                  <div className="relative w-24">
+                    <input
+                      id="agency-base-price"
+                      type="number"
+                      min={1}
+                      step={10}
+                      value={activeAgencyConfig.basePrice}
+                      onChange={(e) =>
+                        handleAgencyBasePriceChange(e.target.value)
+                      }
+                      className="h-8 w-full rounded-lg border border-[#2B2B35] bg-[#08080C] pl-2.5 pr-6 text-right text-[13px] font-semibold tabular-nums text-white focus:border-white/50 focus:outline-none"
+                    />
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[#8A8A94]">
+                      €
+                    </span>
+                  </div>
+                </div>
+                <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-[#8A8A94]">
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-white/60" />
+                  <span>
+                    Tarif journalier affiché à vos clients avant options
+                    kilométriques.
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-[#22222A] bg-[#111116]/90 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4D4D8]">
+                    Paliers kilométriques
+                  </span>
+                  <span className="text-[10px] text-[#8A8A94]">Supplément</span>
+                </div>
+                <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-[#8A8A94]">
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-white/60" />
+                  <span>
+                    Activez ou désactivez chaque forfait et ajustez son tarif.
+                  </span>
+                </p>
+
+                <div className="mt-1 flex flex-col gap-1.5">
+                  {activeAgencyConfig.mileageTiers.map((tier) => (
+                    <div
+                      key={tier.key}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                        tier.enabled
+                          ? "border-[#2D2D38] bg-[#0A0A0F]"
+                          : "border-[#1E1E24] bg-[#0A0A0D]/50 opacity-55"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleMileageTier(tier.key)}
+                        className="flex items-center gap-2 text-left"
+                      >
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            tier.enabled
+                              ? "border-white bg-white text-[#050507]"
+                              : "border-[#3D3D47] text-transparent"
+                          }`}
+                        >
+                          <Check className="h-3 w-3 stroke-[2.8]" />
+                        </span>
+                        <span className="text-[12px] font-medium text-white">
+                          {tier.label}
+                        </span>
+                      </button>
+
+                      <div className="relative w-20">
+                        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10.5px] text-[#71717A]">
+                          +
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={10}
+                          disabled={!tier.enabled}
+                          aria-label={`Supplément ${tier.label}`}
+                          value={tier.priceSupplement}
+                          onChange={(e) =>
+                            handleMileageTierPriceChange(
+                              tier.key,
+                              e.target.value
+                            )
+                          }
+                          className="h-7 w-full rounded-md border border-[#262630] bg-[#121218] pl-4 pr-5 text-right text-[12px] tabular-nums text-white focus:border-white/50 focus:outline-none disabled:opacity-40"
+                        />
+                        <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10.5px] text-[#8A8A94]">
+                          €
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-[#22222A] bg-[#111116]/90 p-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4D4D8]">
+                    <Calendar className="h-3.5 w-3.5 text-white" />
+                    <span>Disponibilités</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={calendarPage === 0}
+                      onClick={() => setCalendarPage((p) => Math.max(0, p - 1))}
+                      aria-label="Semaine précédente"
+                      className="flex h-5 w-5 items-center justify-center rounded border border-[#262630] bg-[#0A0A0D] text-[#A3A3A3] hover:text-white disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarPage((p) => p + 1)}
+                      aria-label="Semaine suivante"
+                      className="flex h-5 w-5 items-center justify-center rounded border border-[#262630] bg-[#0A0A0D] text-[#A3A3A3] hover:text-white"
+                    >
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-[#8A8A94]">
+                  <Info className="mt-0.5 h-3 w-3 shrink-0 text-white/60" />
+                  <span>
+                    Cliquez sur une date pour l&apos;ouvrir ou la bloquer.
+                  </span>
+                </p>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {miniCalendarDays.map((slot) => {
+                    const isBlocked = activeAgencyConfig.blockedDates.includes(
+                      slot.dateKey
+                    );
+                    return (
+                      <button
+                        key={slot.dateKey}
+                        type="button"
+                        onClick={() => handleToggleAgencyDate(slot.dateKey)}
+                        title={
+                          isBlocked
+                            ? `${slot.dayNumber} ${slot.monthShort} — Bloqué (cliquer pour ouvrir)`
+                            : `${slot.dayNumber} ${slot.monthShort} — Ouvert (cliquer pour bloquer)`
+                        }
+                        className={`flex flex-col items-center justify-center rounded-[5px] border py-1 text-center transition-all ${
+                          isBlocked
+                            ? "border-red-500/40 bg-red-500/15 text-red-300 line-through"
+                            : "border-[#2A2A34] bg-[#09090D] text-[#F5F5F5] hover:border-white/60"
+                        }`}
+                      >
+                        <span className="text-[8px] uppercase leading-none opacity-70">
+                          {slot.weekdayShort}
+                        </span>
+                        <span className="mt-0.5 text-[11px] tabular-nums leading-tight">
+                          {slot.dayNumber}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-0.5 text-[10px] text-[#A3A3A3]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-sm border border-[#2A2A34] bg-[#09090D]" />
+                    Ouvert
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-red-300">
+                    <span className="h-2 w-2 rounded-sm border border-red-500/40 bg-red-500/20" />
+                    Bloqué ({activeAgencyConfig.blockedDates.length})
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAgencyFlow("transition")}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-white px-4 text-[12px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98]"
+              >
+                <span>Créer le showroom de {displayAgencyName}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </aside>
+          ) : (
+            <aside className="pointer-events-auto fixed right-6 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[248px] flex-col gap-4 overflow-y-auto pr-1 sm:right-10 sm:top-1/2 sm:w-[272px] sm:-translate-y-1/2">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
+                  {activeCar.brand}
+                </p>
+                <h2 className="mt-0.5 text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF]">
+                  {activeCar.name}
+                </h2>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="studio-booking-start"
+                  className="text-[12px] text-[#8A8A8E]"
+                >
+                  {locale === "fr" ? "Départ souhaité" : "Pickup date & time"}
+                </label>
+                <input
+                  id="studio-booking-start"
+                  type="datetime-local"
+                  value={bookingStart}
+                  onChange={(e) => {
+                    setBookingFeedback(null);
+                    setBookingStart(e.target.value);
+                  }}
+                  className="h-9 w-full rounded-[8px] border border-[#262626] bg-[#121212]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between text-[12px]">
+                  <span className="text-[#8A8A8E]">{t.duration}</span>
+                  <span className="font-medium tabular-nums text-[#FFFFFF]">
+                    {formatDurationLabel(days, locale)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={MIN_RENTAL_DAYS}
+                  max={MAX_RENTAL_DAYS}
+                  step={1}
+                  aria-label={t.duration}
+                  value={days}
+                  onChange={(e) => {
+                    setBookingFeedback(null);
+                    setDays(Number(e.target.value));
+                  }}
+                  style={getSliderTrackStyle(
+                    days,
+                    MIN_RENTAL_DAYS,
+                    MAX_RENTAL_DAYS
+                  )}
+                  className="studio-slider"
+                />
+                <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
+                  {[1, 7, 14].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setBookingFeedback(null);
+                        setDays(preset);
+                      }}
+                      className={`transition-colors duration-150 ${
+                        days === preset
+                          ? "text-[#FFFFFF]"
+                          : "hover:text-[#FFFFFF]/80"
+                      }`}
+                    >
+                      {preset} {dayUnitShort}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between text-[12px]">
+                  <span className="text-[#8A8A8E]">{t.mileage}</span>
+                  <span className="font-medium tabular-nums text-[#FFFFFF]">
+                    {formatMileageLabel(mileageValue, locale)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={MIN_MILEAGE_KM}
+                  max={UNLIMITED_MILEAGE_VALUE}
+                  step={MILEAGE_STEP_KM}
+                  aria-label={t.mileage}
+                  value={mileageValue}
+                  onChange={(e) => setMileageValue(Number(e.target.value))}
+                  style={getSliderTrackStyle(
+                    mileageValue,
+                    MIN_MILEAGE_KM,
+                    UNLIMITED_MILEAGE_VALUE
+                  )}
+                  className="studio-slider"
+                />
+                <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
                   <button
-                    key={preset}
                     type="button"
-                    onClick={() => {
-                      setBookingFeedback(null);
-                      setDays(preset);
-                    }}
+                    onClick={() => setMileageValue(100)}
                     className={`transition-colors duration-150 ${
-                      days === preset
+                      mileageValue === 100
                         ? "text-[#FFFFFF]"
                         : "hover:text-[#FFFFFF]/80"
                     }`}
                   >
-                    {preset} {dayUnitShort}
+                    100 km
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setMileageValue(800)}
+                    className={`transition-colors duration-150 ${
+                      mileageValue === 800
+                        ? "text-[#FFFFFF]"
+                        : "hover:text-[#FFFFFF]/80"
+                    }`}
+                  >
+                    800 km
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMileageValue(UNLIMITED_MILEAGE_VALUE)}
+                    className={`transition-colors duration-150 ${
+                      mileageValue === UNLIMITED_MILEAGE_VALUE
+                        ? "text-[#FFFFFF]"
+                        : "hover:text-[#FFFFFF]/80"
+                    }`}
+                  >
+                    {unlimitedLabel}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {/* Slider Kilométrage continu : 100 km à 1 500 km (pas 50 km) + Illimité */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-baseline justify-between text-[12px]">
-                <span className="text-[#8A8A8E]">{t.mileage}</span>
-                <span className="font-medium tabular-nums text-[#FFFFFF]">
-                  {formatMileageLabel(mileageValue, locale)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={MIN_MILEAGE_KM}
-                max={UNLIMITED_MILEAGE_VALUE}
-                step={MILEAGE_STEP_KM}
-                aria-label={t.mileage}
-                value={mileageValue}
-                onChange={(e) => setMileageValue(Number(e.target.value))}
-                style={getSliderTrackStyle(
-                  mileageValue,
-                  MIN_MILEAGE_KM,
-                  UNLIMITED_MILEAGE_VALUE
-                )}
-                className="studio-slider"
-              />
-              <div className="flex justify-between text-[11px] tabular-nums text-[#8A8A8E]">
-                <button
-                  type="button"
-                  onClick={() => setMileageValue(100)}
-                  className={`transition-colors duration-150 ${
-                    mileageValue === 100
-                      ? "text-[#FFFFFF]"
-                      : "hover:text-[#FFFFFF]/80"
-                  }`}
-                >
-                  100 km
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMileageValue(800)}
-                  className={`transition-colors duration-150 ${
-                    mileageValue === 800
-                      ? "text-[#FFFFFF]"
-                      : "hover:text-[#FFFFFF]/80"
-                  }`}
-                >
-                  800 km
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMileageValue(UNLIMITED_MILEAGE_VALUE)}
-                  className={`transition-colors duration-150 ${
-                    mileageValue === UNLIMITED_MILEAGE_VALUE
-                      ? "text-[#FFFFFF]"
-                      : "hover:text-[#FFFFFF]/80"
-                  }`}
-                >
-                  {unlimitedLabel}
-                </button>
-              </div>
-            </div>
+              <div className="flex flex-col gap-2 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-3 backdrop-blur-sm">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3]">
+                    <Calendar className="h-3.5 w-3.5 text-[#F5F5F5]" />
+                    <span className="truncate font-medium text-[#F5F5F5]">
+                      {locale === "fr"
+                        ? `Dispo · ${activeCar.name}`
+                        : `Live · ${activeCar.name}`}
+                    </span>
+                  </div>
 
-            {/* MINI-CALENDRIER EN DIRECT PAR VOITURE (JUSTE AU-DESSUS DU BOUTON "RÉSERVER SUR WHATSAPP") */}
-            <div className="flex flex-col gap-2 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-3 backdrop-blur-sm">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3]">
-                  <Calendar className="h-3.5 w-3.5 text-[#F5F5F5]" />
-                  <span className="truncate font-medium text-[#F5F5F5]">
-                    {locale === "fr"
-                      ? `Dispo · ${activeCar.name}`
-                      : `Live · ${activeCar.name}`}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={calendarPage === 0}
+                      onClick={() => setCalendarPage((p) => Math.max(0, p - 1))}
+                      aria-label={
+                        locale === "fr" ? "Semaine précédente" : "Previous week"
+                      }
+                      className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF] disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarPage((p) => p + 1)}
+                      aria-label={
+                        locale === "fr" ? "Semaine suivante" : "Next week"
+                      }
+                      className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
+                    >
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1">
+                  {miniCalendarDays.map((slot) => (
+                    <button
+                      key={slot.dateKey}
+                      type="button"
+                      disabled={slot.isTaken}
+                      onClick={() => handleSelectMiniCalendarDay(slot.date)}
+                      title={
+                        slot.isTaken
+                          ? locale === "fr"
+                            ? `${activeCar.name} : créneau déjà pris`
+                            : `${activeCar.name}: slot already booked`
+                          : `${slot.dayNumber} ${slot.monthShort}`
+                      }
+                      className={`flex flex-col items-center justify-center rounded-[5px] border py-1 text-center transition-all ${
+                        slot.isTaken
+                          ? "cursor-not-allowed border-[#262626]/60 bg-[#1A1A1D]/70 text-[#52525B] line-through opacity-55"
+                          : slot.isSelected
+                            ? "border-[#FFFFFF] bg-[#FFFFFF] font-semibold text-[#050507]"
+                            : "border-[#262626] bg-[#0A0A0A]/90 text-[#F5F5F5] hover:border-[#F5F5F5]/45 hover:bg-[#1A1A1A]"
+                      }`}
+                    >
+                      <span className="text-[8px] uppercase leading-none opacity-70">
+                        {slot.weekdayShort}
+                      </span>
+                      <span className="mt-0.5 text-[11px] tabular-nums leading-tight">
+                        {slot.dayNumber}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between pt-0.5 text-[10px] text-[#A3A3A3]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#0A0A0A]" />
+                    {locale === "fr" ? "Libre" : "Free"}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-sm bg-[#FFFFFF]" />
+                    {locale === "fr" ? "Sélection" : "Selected"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#71717A]">
+                    <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#27272A]" />
+                    {locale === "fr" ? "Pris (grisé)" : "Booked"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-0.5">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-[12px] text-[#8A8A8E]">
+                    {t.estimatedTotal}
+                  </span>
+                  <span className="text-[26px] font-normal tabular-nums tracking-[-0.02em] text-[#FFFFFF]">
+                    {formatPrice(totalPrice, locale)}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={calendarPage === 0}
-                    onClick={() => setCalendarPage((p) => Math.max(0, p - 1))}
-                    aria-label={locale === "fr" ? "Semaine précédente" : "Previous week"}
-                    className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF] disabled:opacity-30"
-                  >
-                    <ChevronLeft className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCalendarPage((p) => p + 1)}
-                    aria-label={locale === "fr" ? "Semaine suivante" : "Next week"}
-                    className="flex h-5 w-5 items-center justify-center rounded border border-[#262626] bg-[#0A0A0A] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
-                  >
-                    <ChevronRight className="h-3 w-3" />
-                  </button>
-                </div>
+                {(bookingFeedback || currentSelectionConflict) && (
+                  <p className="rounded-[6px] border border-[#262626] bg-[#121212]/90 px-2.5 py-1.5 text-[11px] text-[#A3A3A3]">
+                    {bookingFeedback ||
+                      (locale === "fr"
+                        ? "Créneau grisé détecté sur cette période : choisissez une date libre."
+                        : "Selected period overlaps a booked slot: pick a free date.")}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={sendingWa || Boolean(currentSelectionConflict)}
+                  onClick={handleWhatsAppRequest}
+                  className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {sendingWa ? t.sending : t.requestWhatsapp}
+                </button>
               </div>
+            </aside>
+          )}
 
-              <div className="grid grid-cols-7 gap-1">
-                {miniCalendarDays.map((slot) => (
-                  <button
-                    key={slot.date.toISOString()}
-                    type="button"
-                    disabled={slot.isTaken}
-                    onClick={() => handleSelectMiniCalendarDay(slot.date)}
-                    title={
-                      slot.isTaken
-                        ? locale === "fr"
-                          ? `${activeCar.name} : créneau déjà pris`
-                          : `${activeCar.name}: slot already booked`
-                        : `${slot.dayNumber} ${slot.monthShort}`
-                    }
-                    className={`flex flex-col items-center justify-center rounded-[5px] border py-1 text-center transition-all ${
-                      slot.isTaken
-                        ? "cursor-not-allowed border-[#262626]/60 bg-[#1A1A1D]/70 text-[#52525B] line-through opacity-55"
-                        : slot.isSelected
-                          ? "border-[#FFFFFF] bg-[#FFFFFF] font-semibold text-[#050507]"
-                          : "border-[#262626] bg-[#0A0A0A]/90 text-[#F5F5F5] hover:border-[#F5F5F5]/45 hover:bg-[#1A1A1A]"
-                    }`}
-                  >
-                    <span className="text-[8px] uppercase leading-none opacity-70">
-                      {slot.weekdayShort}
-                    </span>
-                    <span className="mt-0.5 text-[11px] tabular-nums leading-tight">
-                      {slot.dayNumber}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between pt-0.5 text-[10px] text-[#A3A3A3]">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#0A0A0A]" />
-                  {locale === "fr" ? "Libre" : "Free"}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-sm bg-[#FFFFFF]" />
-                  {locale === "fr" ? "Sélection" : "Selected"}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[#71717A]">
-                  <span className="h-2 w-2 rounded-sm border border-[#262626] bg-[#27272A]" />
-                  {locale === "fr" ? "Pris (grisé)" : "Booked"}
-                </span>
-              </div>
-            </div>
-
-            {/* Prix estimé en direct + Bouton "Réserver sur WhatsApp" */}
-            <div className="flex flex-col gap-2.5 pt-0.5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-[12px] text-[#8A8A8E]">
-                  {t.estimatedTotal}
-                </span>
-                <span className="text-[26px] font-normal tabular-nums tracking-[-0.02em] text-[#FFFFFF]">
-                  {formatPrice(totalPrice, locale)}
-                </span>
-              </div>
-
-              {(bookingFeedback || currentSelectionConflict) && (
-                <p className="rounded-[6px] border border-[#262626] bg-[#121212]/90 px-2.5 py-1.5 text-[11px] text-[#A3A3A3]">
-                  {bookingFeedback ||
-                    (locale === "fr"
-                      ? "Créneau grisé détecté sur cette période : choisissez une date libre."
-                      : "Selected period overlaps a booked slot: pick a free date.")}
-                </p>
-              )}
-
-              <button
-                type="button"
-                disabled={sendingWa || Boolean(currentSelectionConflict)}
-                onClick={handleWhatsAppRequest}
-                className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {sendingWa ? t.sending : t.requestWhatsapp}
-              </button>
-            </div>
-          </aside>
-
-          {/* Étape 1 du parcours : après clic "Demander sur WhatsApp" -> "Configurer pour mon agence" */}
-          {agencyFlow === "prompt" && (
-            <div className="pointer-events-auto fixed bottom-6 left-6 z-[60] max-w-sm rounded-xl border border-white/20 bg-[#0B0B0E]/95 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-md">
+          {/* 1. POP-UP DÉMO DISCRÈTE (+5 SEC APRÈS CHARGEMENT COMPLET 3D) */}
+          {agencyFlow === "idle" && demoPopupVisible && (
+            <div className="pointer-events-auto fixed bottom-5 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-3 rounded-2xl border border-white/20 bg-[#0B0B0F]/92 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-md sm:left-6 sm:translate-x-0">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A3A3A3]">
-                    Vous êtes une agence ?
-                  </p>
-                  <p className="mt-1 text-[13px] leading-snug text-[#F5F5F5]">
-                    Lancez ce showroom 3D avec vos véhicules, vos tarifs et votre
-                    WhatsApp.
-                  </p>
+                <div className="flex items-start gap-2.5">
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A3A3A3]">
+                      Vous dirigez une agence ?
+                    </p>
+                    <p className="mt-1 text-[13px] leading-snug text-[#F5F5F5]">
+                      Obtenez ce configurateur 3D au nom de votre agence avec
+                      vos véhicules, vos tarifs et votre WhatsApp.
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setAgencyFlow("idle")}
+                  onClick={() => {
+                    setDemoPopupDismissed(true);
+                    setDemoPopupVisible(false);
+                  }}
                   aria-label="Fermer"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#262626] text-[#A3A3A3] hover:text-white"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#26262C] text-[#A3A3A3] transition-colors hover:border-[#40404A] hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setOnboardingStep(1);
-                  setAgencyFlow("onboarding");
-                }}
-                className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[12px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
+                onClick={handleOpenAgencyOnboarding}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12.5px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98]"
               >
-                <span>Configurer pour mon agence</span>
+                <span>Débloquer pour votre agence</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
 
-          {/* Étape 2 du parcours : onboarding compact (agence, véhicules, dispos) -> "Votre showroom 3D est prêt" */}
-          {agencyFlow === "onboarding" && (
-            <div className="pointer-events-auto fixed inset-0 z-[65] flex items-center justify-center bg-[#050507]/60 p-4 backdrop-blur-[2px]">
-              <div className="relative w-full max-w-md rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-5 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)]">
-                <button
-                  type="button"
-                  onClick={() => setAgencyFlow("idle")}
-                  aria-label="Fermer"
-                  className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#A3A3A3]">
-                  Configuration agence · 0{onboardingStep} / 03
-                </p>
-
-                {onboardingStep === 1 && (
-                  <div className="mt-3 flex flex-col gap-3">
-                    <h3 className="text-[18px] font-medium text-white">
-                      Votre agence
-                    </h3>
-                    <input
-                      type="text"
-                      value={agencyNameInput}
-                      onChange={(e) => setAgencyNameInput(e.target.value)}
-                      placeholder="Nom de l'agence (ex : Prestige Drive)"
-                      className="h-10 w-full rounded-lg border border-[#262626] bg-[#121216] px-3 text-[13px] text-white placeholder:text-[#71717A] focus:border-white/50 focus:outline-none"
-                    />
-                    <input
-                      type="tel"
-                      value={agencyWhatsappInput}
-                      onChange={(e) => setAgencyWhatsappInput(e.target.value)}
-                      placeholder="WhatsApp (ex : +33 6 12 34 56 78)"
-                      className="h-10 w-full rounded-lg border border-[#262626] bg-[#121216] px-3 text-[13px] text-white placeholder:text-[#71717A] focus:border-white/50 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setOnboardingStep(2)}
-                      className="mt-1 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
-                    >
-                      <span>Choisir mes véhicules</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {onboardingStep === 2 && (
-                  <div className="mt-3 flex flex-col gap-2.5">
-                    <h3 className="text-[18px] font-medium text-white">
-                      Vos véhicules
-                    </h3>
-                    {FLEET.map((car) => {
-                      const checked = agencyFleetIds.includes(car.id);
-                      return (
-                        <button
-                          key={car.id}
-                          type="button"
-                          onClick={() =>
-                            setAgencyFleetIds((prev) =>
-                              prev.includes(car.id)
-                                ? prev.length > 1
-                                  ? prev.filter((id) => id !== car.id)
-                                  : prev
-                                : [...prev, car.id]
-                            )
-                          }
-                          className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
-                            checked
-                              ? "border-white/60 bg-[#16161C]"
-                              : "border-[#262626] bg-[#111115] opacity-60"
-                          }`}
-                        >
-                          <div>
-                            <p className="text-[13px] font-medium text-white">
-                              {car.brand} {car.name}
-                            </p>
-                            <p className="text-[11px] text-[#A3A3A3]">
-                              {car.basePrice} € / jour
-                            </p>
-                          </div>
-                          <span
-                            className={`flex h-5 w-5 items-center justify-center rounded border ${
-                              checked
-                                ? "border-white bg-white text-[#050507]"
-                                : "border-[#333] text-transparent"
-                            }`}
-                          >
-                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                          </span>
-                        </button>
-                      );
-                    })}
-                    <div className="mt-1 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setOnboardingStep(1)}
-                        className="h-10 rounded-full border border-[#262626] px-4 text-[12px] text-[#A3A3A3] hover:text-white"
-                      >
-                        Retour
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setOnboardingStep(3)}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
-                      >
-                        <span>Configurer mes dispos</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {onboardingStep === 3 && (
-                  <div className="mt-3 flex flex-col gap-3">
-                    <h3 className="text-[18px] font-medium text-white">
-                      Vos disponibilités
-                    </h3>
-                    <div className="grid grid-cols-3 gap-2">
-                      {["7j/7", "Lun - Sam", "Week-end"].map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setAgencyAvailability(opt)}
-                          className={`h-10 rounded-lg border text-[12px] font-medium transition-colors ${
-                            agencyAvailability === opt
-                              ? "border-white bg-white text-[#050507]"
-                              : "border-[#262626] bg-[#121216] text-[#D4D4D8] hover:border-white/40"
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[12px] text-[#A3A3A3]">
-                      {agencyNameInput.trim() || "Votre agence"} ·{" "}
-                      {agencyFleetIds.length} véhicule(s) · {agencyAvailability}
-                    </p>
-                    <div className="mt-1 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setOnboardingStep(2)}
-                        className="h-10 rounded-full border border-[#262626] px-4 text-[12px] text-[#A3A3A3] hover:text-white"
-                      >
-                        Retour
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAgencyFlow("paywall")}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12px] font-semibold text-[#050507] hover:opacity-90"
-                      >
-                        <span>Votre showroom 3D est prêt</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* 2. ONBOARDING AGENCE PLEIN ÉCRAN */}
+          {agencyFlow === "account" && (
+            <AgencyAccountScreen
+              agencyName={agencyNameInput}
+              whatsapp={agencyWhatsappInput}
+              authInfo={agencyAuth}
+              onChangeAgencyName={setAgencyNameInput}
+              onChangeWhatsapp={setAgencyWhatsappInput}
+              onComplete={handleAccountComplete}
+              onClose={() => setAgencyFlow("idle")}
+            />
           )}
 
-          {/* Étape 3 : Paywall sombre compact par-dessus le vrai garage 3D légèrement flouté */}
+          {/* 3. SÉLECTION DES VÉHICULES PLEIN ÉCRAN */}
+          {agencyFlow === "vehicles" && (
+            <AgencyVehicleSelectionScreen
+              agencyName={agencyNameInput}
+              selectedIds={agencyFleetIds}
+              onToggleVehicle={handleToggleAgencyVehicleSelection}
+              onBack={() => setAgencyFlow("account")}
+              onContinue={handleVehiclesContinue}
+            />
+          )}
+
+          {/* 5a. TRANSITION PERSONNALISÉE (2-3 SEC) */}
+          {agencyFlow === "transition" && (
+            <AgencyTransitionScreen
+              agencyName={agencyNameInput}
+              activeCar={activeCar}
+              vehicleConfig={activeAgencyConfig}
+              selectedCount={agencyFleetIds.length}
+              onFinished={handleTransitionFinished}
+            />
+          )}
+
+          {/* 5b. PAYWALL PERSONNALISÉ AU-DESSUS DE L'APERÇU 3D FLOUTÉ */}
           <ShowroomPaywall
             open={agencyFlow === "paywall"}
-            onClose={() => setAgencyFlow("idle")}
-            agencyName={agencyNameInput.trim() || "Mon Agence"}
+            onClose={() => setAgencyFlow("studio-edit")}
+            agencyName={displayAgencyName}
             whatsappPhone={agencyWhatsappInput.trim()}
+            userId={agencyAuth?.userId || ""}
+            email={agencyAuth?.email || ""}
           />
         </div>
       )}
 
-      {/* MODALE LÉGALE RGPD / CGU */}
       {legalModal && (
         <LegalModal
           title={

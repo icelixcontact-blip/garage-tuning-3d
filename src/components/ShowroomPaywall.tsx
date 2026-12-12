@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowRight, Check, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Lock, X } from "lucide-react";
+import { slugifyAgencyName } from "@/lib/supabase";
 
 export type PaywallPlanKey =
   | "starter_monthly"
@@ -44,7 +45,7 @@ interface ShowroomPaywallProps {
 export function ShowroomPaywall({
   open,
   onClose,
-  agencyName = "Mon Agence",
+  agencyName = "",
   whatsappPhone = "",
   userId = "",
   email = "",
@@ -61,6 +62,9 @@ export function ShowroomPaywall({
 
   if (!open) return null;
 
+  const displayAgencyName = agencyName.trim() || "votre agence";
+  const slugPreview = slugifyAgencyName(displayAgencyName);
+
   const activePlan: PaywallPlanKey =
     selectedColumn === "annual" ? annualTab : selectedColumn;
 
@@ -75,7 +79,7 @@ export function ShowroomPaywall({
         body: JSON.stringify({
           plan: activePlan,
           priceId: CLIENT_PRICE_IDS[activePlan] || undefined,
-          agencyName,
+          agencyName: displayAgencyName,
           whatsappPhone,
           userId,
           email,
@@ -114,267 +118,284 @@ export function ShowroomPaywall({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Votre showroom 3D est prêt"
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#050507]/55 p-3 backdrop-blur-[4px] sm:p-5"
+      aria-label={`Le showroom 3D de ${displayAgencyName} est prêt`}
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#050507]/60 p-3 backdrop-blur-[5px] sm:p-5"
     >
-      <div className="relative my-auto w-full max-w-4xl rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-5 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-6">
-        {/* Bouton fermer × */}
-        <button
-          type="button"
-          onClick={handleCloseAttempt}
-          aria-label="Fermer"
-          className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
-        {/* Message court de dernière chance avant fermeture */}
-        {confirmClose && (
-          <div className="mb-4 flex flex-col items-start justify-between gap-3 rounded-xl border border-white/20 bg-[#15151A] px-4 py-3 sm:flex-row sm:items-center">
-            <p className="text-[12.5px] leading-snug text-[#E5E5E5]">
-              <span className="font-semibold text-white">
-                Dernière chance :
-              </span>{" "}
-              votre showroom 3D est prêt à être ajouté à votre bio Instagram et
-              WhatsApp dès aujourd&apos;hui.
-            </p>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmClose(false)}
-                className="rounded-full bg-[#FFFFFF] px-3.5 py-1.5 text-[11px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
-              >
-                Rester
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmClose(false);
-                  onClose();
-                }}
-                className="rounded-full border border-[#333] px-3 py-1.5 text-[11px] text-[#A3A3A3] transition-colors hover:text-white"
-              >
-                Fermer
-              </button>
-            </div>
+      {confirmClose ? (
+        /* Écran de dernière chance avant fermeture */
+        <div className="relative my-auto w-full max-w-md rounded-2xl border border-white/20 bg-[#0B0B0E]/98 p-6 text-center text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.95)] sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/30 bg-amber-400/10 text-amber-300">
+            <AlertTriangle className="h-5 w-5" />
           </div>
-        )}
-
-        {/* En-tête compact */}
-        <div className="pr-8 text-center">
-          <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#FFFFFF] sm:text-[26px]">
-            Votre showroom 3D est prêt ✨
+          <h2 className="mt-4 text-[20px] font-semibold leading-snug tracking-[-0.015em] text-white sm:text-[22px]">
+            {displayAgencyName}, votre showroom 3D configuré va être perdu
           </h2>
-          <p className="mx-auto mt-1 max-w-xl text-[13px] leading-relaxed text-[#A3A3A3]">
-            Débloquez-le dès maintenant pour l&apos;ajouter à votre bio
-            Instagram et WhatsApp.
+          <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#A3A3A3]">
+            Vos véhicules, couleurs, tarifs kilométriques et disponibilités ne
+            seront pas publiés et votre lien public restera verrouillé.
           </p>
-        </div>
-
-        {/* 3 colonnes — mobile : carte Annuel en 1er */}
-        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3 md:items-stretch">
-          {/* GAUCHE — STARTER · Mensuel (mobile 2e) */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setSelectedColumn("starter_monthly")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSelectedColumn("starter_monthly");
-              }
-            }}
-            className={`order-2 flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-1 ${
-              selectedColumn === "starter_monthly"
-                ? "border-white/75 bg-[#15151A] shadow-[0_0_24px_rgba(255,255,255,0.12)]"
-                : "border-[#262626] bg-[#111115]/90 hover:border-[#3D3D45]"
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
-              STARTER · Mensuel
-            </p>
-            <div className="mt-2 flex items-baseline gap-1">
-              <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
-                39 €
-              </span>
-              <span className="text-[12px] text-[#A3A3A3]">/mois</span>
-            </div>
-            <p className="mt-1 text-[11.5px] text-[#8A8A94]">Sans engagement</p>
-
-            <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#222228] pt-3.5 text-[12.5px] text-[#D4D4D8]">
-              {STARTER_FEATURES.map((f) => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/75" />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* CENTRE — ANNUEL RECOMMANDÉ (défaut, bordure lumineuse, mobile 1er) */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setSelectedColumn("annual")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSelectedColumn("annual");
-              }
-            }}
-            className={`order-1 relative flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-2 ${
-              selectedColumn === "annual"
-                ? "border-white/90 bg-[#16161C] ring-1 ring-white/45 shadow-[0_0_34px_rgba(255,255,255,0.18)]"
-                : "border-white/35 bg-[#121217] hover:border-white/60"
-            }`}
-          >
-            <div className="mb-2.5 flex justify-center">
-              <span className="rounded-full bg-[#FFFFFF] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#050507]">
-                ★ RECOMMANDÉ · ANNUEL
-              </span>
-            </div>
-
-            {/* 2 onglets internes : Max -20% (défaut) / Starter -15% */}
-            <div
-              className="grid grid-cols-2 gap-1 rounded-lg border border-[#2A2A32] bg-[#0B0B0E] p-1"
-              onClick={(e) => e.stopPropagation()}
+          <div className="mt-6 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => setConfirmClose(false)}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[13px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setAnnualTab("max_yearly");
-                  setSelectedColumn("annual");
-                }}
-                className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
-                  annualTab === "max_yearly"
-                    ? "bg-[#FFFFFF] text-[#050507]"
-                    : "text-[#A3A3A3] hover:text-white"
-                }`}
-              >
-                Max -20%
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAnnualTab("starter_yearly");
-                  setSelectedColumn("annual");
-                }}
-                className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
-                  annualTab === "starter_yearly"
-                    ? "bg-[#FFFFFF] text-[#050507]"
-                    : "text-[#A3A3A3] hover:text-white"
-                }`}
-              >
-                Starter -15%
-              </button>
-            </div>
-
-            {annualTab === "max_yearly" ? (
-              <>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
-                    948 €
-                  </span>
-                  <span className="text-[12px] text-[#A3A3A3]">/an</span>
-                </div>
-                <p className="mt-1 text-[11.5px] font-medium text-[#E5E5E5]">
-                  Soit 79 €/mois ·{" "}
-                  <span className="text-emerald-400">Économisez 240 €</span>
-                </p>
-                <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#26262E] pt-3.5 text-[12.5px] text-[#F5F5F5]">
-                  {MAX_FEATURES.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
-                    396 €
-                  </span>
-                  <span className="text-[12px] text-[#A3A3A3]">/an</span>
-                </div>
-                <p className="mt-1 text-[11.5px] font-medium text-[#E5E5E5]">
-                  Soit 33 €/mois ·{" "}
-                  <span className="text-emerald-400">Économisez 72 €</span>
-                </p>
-                <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#26262E] pt-3.5 text-[12.5px] text-[#F5F5F5]">
-                  {STARTER_FEATURES.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-
-          {/* DROITE — MAX · Mensuel (mobile 3e) */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setSelectedColumn("max_monthly")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setSelectedColumn("max_monthly");
-              }
-            }}
-            className={`order-3 flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-3 ${
-              selectedColumn === "max_monthly"
-                ? "border-white/75 bg-[#15151A] shadow-[0_0_24px_rgba(255,255,255,0.12)]"
-                : "border-[#262626] bg-[#111115]/90 hover:border-[#3D3D45]"
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
-              MAX · Mensuel
-            </p>
-            <div className="mt-2 flex items-baseline gap-1">
-              <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
-                99 €
-              </span>
-              <span className="text-[12px] text-[#A3A3A3]">/mois</span>
-            </div>
-            <p className="mt-1 text-[11.5px] text-[#8A8A94]">Sans engagement</p>
-
-            <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#222228] pt-3.5 text-[12.5px] text-[#D4D4D8]">
-              {MAX_FEATURES.map((f) => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/75" />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
+              <span>Retourner au showroom de {displayAgencyName}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmClose(false);
+                onClose();
+              }}
+              className="inline-flex h-10 w-full items-center justify-center rounded-full border border-[#2A2A32] px-5 text-[12.5px] text-[#A3A3A3] transition-colors hover:border-[#40404A] hover:text-white"
+            >
+              Fermer et perdre ma configuration
+            </button>
           </div>
         </div>
-
-        {/* Erreur éventuelle */}
-        {error && (
-          <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-[12px] text-red-300">
-            {error}
-          </p>
-        )}
-
-        {/* 1 seul bouton blanc */}
-        <div className="mt-5 flex flex-col items-center">
+      ) : (
+        <div className="relative my-auto w-full max-w-4xl rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-5 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-6">
+          {/* Bouton fermer × */}
           <button
             type="button"
-            disabled={loading}
-            onClick={handleCheckout}
-            className="inline-flex h-11 w-full max-w-md items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-7 text-[13px] font-semibold tracking-[0.04em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+            onClick={handleCloseAttempt}
+            aria-label="Fermer"
+            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
           >
-            <span>
-              {loading ? "Redirection vers Stripe..." : "Débloquer mon showroom"}
-            </span>
-            <ArrowRight className="h-4 w-4" />
+            <X className="h-4 w-4" />
           </button>
+
+          {/* En-tête personnalisé + lien public verrouillé/flouté */}
+          <div className="pr-8 text-center">
+            <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#262630] bg-[#121218] px-3 py-1 text-[11px] text-[#A3A3A3]">
+              <Lock className="h-3 w-3 text-white/75" />
+              <span>Lien public verrouillé :</span>
+              <span className="select-none font-mono text-white/80 blur-[3px]">
+                getfleetstudio.com/showroom/{slugPreview}
+              </span>
+            </div>
+
+            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#FFFFFF] sm:text-[26px]">
+              Le showroom 3D de {displayAgencyName} est prêt
+            </h2>
+            <p className="mx-auto mt-1 max-w-xl text-[13px] leading-relaxed text-[#A3A3A3]">
+              Débloquez la publication pour partager le configurateur 3D de{" "}
+              {displayAgencyName} dans votre bio Instagram et sur WhatsApp.
+            </p>
+          </div>
+
+          {/* 3 colonnes — mobile : carte Annuel Recommandé en 1er */}
+          <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3 md:items-stretch">
+            {/* GAUCHE — STARTER · Mensuel (mobile 2e) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedColumn("starter_monthly")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedColumn("starter_monthly");
+                }
+              }}
+              className={`order-2 flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-1 ${
+                selectedColumn === "starter_monthly"
+                  ? "border-white/75 bg-[#15151A] shadow-[0_0_24px_rgba(255,255,255,0.12)]"
+                  : "border-[#262626] bg-[#111115]/90 hover:border-[#3D3D45]"
+              }`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                STARTER · Mensuel
+              </p>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
+                  39 €
+                </span>
+                <span className="text-[12px] text-[#A3A3A3]">/mois</span>
+              </div>
+              <p className="mt-1 text-[11.5px] text-[#8A8A94]">
+                Sans engagement
+              </p>
+
+              <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#222228] pt-3.5 text-[12.5px] text-[#D4D4D8]">
+                {STARTER_FEATURES.map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/75" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* CENTRE — OFFRE RECOMMANDÉE (défaut, bordure lumineuse, mobile 1er) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedColumn("annual")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedColumn("annual");
+                }
+              }}
+              className={`order-1 relative flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-2 ${
+                selectedColumn === "annual"
+                  ? "border-white/95 bg-[#16161C] ring-1 ring-white/50 shadow-[0_0_36px_rgba(255,255,255,0.2)]"
+                  : "border-white/35 bg-[#121217] hover:border-white/60"
+              }`}
+            >
+              <div className="mb-2.5 flex justify-center">
+                <span className="rounded-full bg-[#FFFFFF] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#050507]">
+                  ★ RECOMMANDÉ · ANNUEL
+                </span>
+              </div>
+
+              {/* 2 onglets internes : Max -20% (défaut) / Starter -15% */}
+              <div
+                className="grid grid-cols-2 gap-1 rounded-lg border border-[#2A2A32] bg-[#0B0B0E] p-1"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnnualTab("max_yearly");
+                    setSelectedColumn("annual");
+                  }}
+                  className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
+                    annualTab === "max_yearly"
+                      ? "bg-[#FFFFFF] text-[#050507]"
+                      : "text-[#A3A3A3] hover:text-white"
+                  }`}
+                >
+                  Max -20%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnnualTab("starter_yearly");
+                    setSelectedColumn("annual");
+                  }}
+                  className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
+                    annualTab === "starter_yearly"
+                      ? "bg-[#FFFFFF] text-[#050507]"
+                      : "text-[#A3A3A3] hover:text-white"
+                  }`}
+                >
+                  Starter -15%
+                </button>
+              </div>
+
+              {annualTab === "max_yearly" ? (
+                <>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
+                      948 €
+                    </span>
+                    <span className="text-[12px] text-[#A3A3A3]">/an</span>
+                  </div>
+                  <p className="mt-1 text-[11.5px] font-medium text-[#E5E5E5]">
+                    Soit 79 €/mois ·{" "}
+                    <span className="text-emerald-400">Économisez 240 €</span>
+                  </p>
+                  <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#26262E] pt-3.5 text-[12.5px] text-[#F5F5F5]">
+                    {MAX_FEATURES.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
+                      396 €
+                    </span>
+                    <span className="text-[12px] text-[#A3A3A3]">/an</span>
+                  </div>
+                  <p className="mt-1 text-[11.5px] font-medium text-[#E5E5E5]">
+                    Soit 33 €/mois ·{" "}
+                    <span className="text-emerald-400">Économisez 72 €</span>
+                  </p>
+                  <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#26262E] pt-3.5 text-[12.5px] text-[#F5F5F5]">
+                    {STARTER_FEATURES.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+
+            {/* DROITE — MAX · Mensuel (mobile 3e) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setSelectedColumn("max_monthly")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedColumn("max_monthly");
+                }
+              }}
+              className={`order-3 flex cursor-pointer flex-col rounded-xl border p-4 transition-all md:order-3 ${
+                selectedColumn === "max_monthly"
+                  ? "border-white/75 bg-[#15151A] shadow-[0_0_24px_rgba(255,255,255,0.12)]"
+                  : "border-[#262626] bg-[#111115]/90 hover:border-[#3D3D45]"
+              }`}
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                MAX · Mensuel
+              </p>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-[28px] font-semibold tabular-nums leading-none text-white">
+                  99 €
+                </span>
+                <span className="text-[12px] text-[#A3A3A3]">/mois</span>
+              </div>
+              <p className="mt-1 text-[11.5px] text-[#8A8A94]">
+                Sans engagement
+              </p>
+
+              <ul className="mt-3.5 flex flex-1 flex-col gap-2 border-t border-[#222228] pt-3.5 text-[12.5px] text-[#D4D4D8]">
+                {MAX_FEATURES.map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/75" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Erreur éventuelle */}
+          {error && (
+            <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-[12px] text-red-300">
+              {error}
+            </p>
+          )}
+
+          {/* 1 seul bouton principal */}
+          <div className="mt-5 flex flex-col items-center">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleCheckout}
+              className="inline-flex h-11 w-full max-w-md items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-7 text-[13px] font-semibold tracking-[0.04em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+            >
+              <span>
+                {loading
+                  ? "Redirection vers Stripe..."
+                  : `Débloquer le showroom de ${displayAgencyName}`}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
