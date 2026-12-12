@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
 import { FleetLogo } from "./FleetLogo";
 import { COPY, Locale } from "@/lib/i18n";
@@ -26,9 +27,7 @@ export function LandingNavbar({
   locale,
   onChangeLocale,
   onScrollToTop,
-  onScrollToDemo,
 }: LandingNavbarProps) {
-  const t = COPY[locale];
 
   return (
     <header className={`${GeistSans.className} fixed inset-x-0 top-0 z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm`}>
@@ -42,7 +41,7 @@ export function LandingNavbar({
           <FleetLogo />
         </button>
 
-        <div className="flex items-center gap-4 sm:gap-6">
+        <div className="flex items-center gap-2 sm:gap-5">
           <div
             role="group"
             aria-label="Language"
@@ -75,13 +74,22 @@ export function LandingNavbar({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onScrollToDemo}
-            className="h-9 rounded-[6px] border border-[#262626] bg-[#121212] px-3.5 text-[13px] font-medium text-[#F5F5F5] transition-colors duration-150 hover:border-[#404040] hover:bg-[#1A1A1A] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:px-4"
-          >
-            {t.landing.navDemoCta}
-          </button>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Link
+              href="/login"
+              className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:px-3.5 sm:text-[13px]"
+            >
+              <span className="sm:hidden">{locale === "fr" ? "Connexion" : "Log in"}</span>
+              <span className="hidden sm:inline">{locale === "fr" ? "Se connecter" : "Log in"}</span>
+            </Link>
+            <Link
+              href="/login?mode=signup"
+              className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
+            >
+              <span className="sm:hidden">{locale === "fr" ? "S'inscrire" : "Sign up"}</span>
+              <span className="hidden sm:inline">{locale === "fr" ? "Créer un compte" : "Create account"}</span>
+            </Link>
+          </div>
         </div>
       </div>
     </header>
@@ -92,6 +100,7 @@ interface LandingHeroProps {
   locale: Locale;
   active?: boolean;
   onScrollToDemo: () => void;
+  onStartOnboarding: () => void;
   onHeroReady?: () => void;
 }
 
@@ -203,8 +212,9 @@ const STEP3_RIGHT_CARDS = [
 ] as const;
 
 export function LandingHero({
+  locale,
   active = true,
-  onScrollToDemo,
+  onStartOnboarding,
   onHeroReady,
 }: LandingHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -476,23 +486,32 @@ export function LandingHero({
           style={{ opacity: 1, pointerEvents: "auto" }}
           className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
         >
-          <div className="my-auto max-w-[340px] pb-24 sm:max-w-[380px] sm:pb-16">
-            <h1 className="font-[family-name:var(--font-display)] pt-[0.04em] text-[46px] font-normal uppercase leading-[0.92] tracking-[0.02em] sm:text-[64px] md:text-[74px]">
+          <div className="relative my-auto max-w-[360px] pb-24 sm:max-w-[470px] sm:pb-16">
+            {/* Voile sombre : garde titre / sous-titre / CTA lisibles par-dessus le grand FLEETSTUDIO */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-8 -inset-y-10 -z-10"
+              style={{
+                background:
+                  "radial-gradient(ellipse 62% 58% at 42% 48%, rgba(2,3,5,0.72) 0%, rgba(2,3,5,0.42) 52%, transparent 78%)",
+              }}
+            />
+            <h1 className="font-[family-name:var(--font-display)] [filter:drop-shadow(0_2px_16px_rgba(0,0,0,0.85))] pt-[0.04em] text-[46px] font-normal uppercase leading-[0.92] tracking-[0.02em] sm:text-[64px] md:text-[74px]">
               <span className="block text-[#FFFFFF]">SHOWROOM</span>
               <span className="block bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-transparent">
                 3D
               </span>
             </h1>
-            <p className="mt-4 max-w-sm text-[15px] leading-[1.6] text-[#A3A3A3] sm:text-[17px]">
+            <p className="mt-4 max-w-sm text-[15px] leading-[1.6] text-[#E4E4E7] [text-shadow:0_1px_14px_rgba(0,0,0,0.9)] sm:text-[17px]">
               Vos véhicules configurables en 3D, réservés sur WhatsApp.
             </p>
-            <div className="mt-7">
+            <div className="mt-8">
               <button
                 type="button"
-                onClick={onScrollToDemo}
-                className="h-11 rounded-full bg-[#F5F5F5] px-7 text-[14px] font-medium text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F5F5]/60"
+                onClick={onStartOnboarding}
+                className="h-14 whitespace-nowrap rounded-full bg-[#FFFFFF] px-8 text-[16px] font-bold tracking-[-0.005em] text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.38),0_0_90px_rgba(190,215,255,0.22)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.5),0_0_110px_rgba(190,215,255,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:px-11 sm:text-[18px]"
               >
-                Tester la démo
+                {locale === "fr" ? "Tester pour votre agence →" : "Try it for your agency →"}
               </button>
             </div>
           </div>
@@ -590,6 +609,58 @@ export function LandingHero({
   );
 }
 
+export type LegalKind = "rgpd" | "cgu" | "mentions";
+
+const STEPS_COPY = {
+  fr: [
+    "Choisissez vos véhicules et vos vraies couleurs en 3D.",
+    "Réglez vos prix, forfaits km et disponibilités en temps réel.",
+    "Publiez votre lien et recevez les réservations sur WhatsApp.",
+  ],
+  en: [
+    "Pick your vehicles and their real colors in 3D.",
+    "Set your rates, mileage packages and availability in real time.",
+    "Publish your link and receive bookings on WhatsApp.",
+  ],
+} as const;
+
+const FAQ_COPY = {
+  fr: {
+    title: "Questions fréquentes",
+    items: [
+      {
+        q: "Est-ce compatible mobile et Instagram ?",
+        a: "Oui. Votre showroom est pensé mobile-first : fluide sur iPhone et Android, sans application à installer. Collez simplement votre lien dans votre bio Instagram, vos stories ou vos messages.",
+      },
+      {
+        q: "En combien de temps suis-je en ligne ?",
+        a: "En quelques minutes. Vous créez votre compte, choisissez vos véhicules et vos couleurs, réglez vos disponibilités, puis publiez votre lien : aucune compétence technique requise.",
+      },
+      {
+        q: "Comment fonctionnent les réservations WhatsApp ?",
+        a: "Votre client choisit le véhicule, la couleur, les dates et le kilométrage. Un récapitulatif complet arrive directement sur le WhatsApp de votre agence : vous échangez avec lui et confirmez la réservation.",
+      },
+    ],
+  },
+  en: {
+    title: "Frequently asked questions",
+    items: [
+      {
+        q: "Does it work on mobile and Instagram?",
+        a: "Yes. Your showroom is mobile-first: smooth on iPhone and Android, with no app to install. Just paste your link in your Instagram bio, stories or messages.",
+      },
+      {
+        q: "How fast can I go live?",
+        a: "In a few minutes. Create your account, pick your vehicles and colors, set your availability, then publish your link. No technical skills required.",
+      },
+      {
+        q: "How do WhatsApp bookings work?",
+        a: "Your client picks the vehicle, color, dates and mileage. A complete summary lands directly on your agency's WhatsApp so you can chat with them and confirm the booking.",
+      },
+    ],
+  },
+} as const;
+
 interface LandingActionSectionProps {
   locale: Locale;
   sending: boolean;
@@ -602,6 +673,8 @@ export function LandingActionSection({
   onCreateShowroom,
 }: LandingActionSectionProps) {
   const t = COPY[locale];
+  const steps = STEPS_COPY[locale];
+  const faq = FAQ_COPY[locale];
 
   return (
     <section className={`${GeistSans.className} mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32`}>
@@ -612,7 +685,7 @@ export function LandingActionSection({
       </div>
 
       <ol className="mt-12 grid grid-cols-1 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212] md:grid-cols-3 md:divide-x md:divide-y-0">
-        {t.landing.steps.map((step, index) => (
+        {steps.map((step, index) => (
           <li key={index} className="flex flex-col gap-3 p-7 sm:p-8">
             <span className="text-[12px] font-medium tabular-nums tracking-[0.14em] text-[#A3A3A3]">
               0{index + 1}
@@ -622,14 +695,33 @@ export function LandingActionSection({
         ))}
       </ol>
 
-      <div className="mt-12 flex justify-center">
+      <div className="mx-auto mt-16 max-w-3xl">
+        <h3 className="text-center text-[20px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[24px]">
+          {faq.title}
+        </h3>
+        <div className="mt-6 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]">
+          {faq.items.map((item) => (
+            <details key={item.q} className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-[15px] text-[#F5F5F5] marker:hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 [&::-webkit-details-marker]:hidden">
+                <span>{item.q}</span>
+                <span aria-hidden="true" className="text-[18px] leading-none text-[#A3A3A3] transition-transform duration-200 group-open:rotate-45">
+                  +
+                </span>
+              </summary>
+              <p className="px-5 pb-5 text-[14px] leading-[1.6] text-[#A3A3A3]">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-14 flex justify-center">
         <button
           type="button"
           disabled={sending}
           onClick={onCreateShowroom}
-          className="h-11 rounded-[8px] bg-[#F5F5F5] px-7 text-[14px] font-medium text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F5F5]/60"
+          className="h-14 whitespace-nowrap rounded-full bg-[#FFFFFF] px-8 text-[16px] font-bold text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.32),0_0_90px_rgba(190,215,255,0.18)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.45)] active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:px-11 sm:text-[18px]"
         >
-          {sending ? t.sending : t.landing.ctaCreateShowroom}
+          {sending ? t.sending : locale === "fr" ? "Tester pour votre agence →" : "Try it for your agency →"}
         </button>
       </div>
     </section>
@@ -638,32 +730,63 @@ export function LandingActionSection({
 
 interface LandingFooterProps {
   locale: Locale;
-  onOpenLegal: (kind: "rgpd" | "cgu") => void;
+  onOpenLegal: (kind: LegalKind) => void;
+  onScrollToDemo: () => void;
 }
 
-export function LandingFooter({ locale, onOpenLegal }: LandingFooterProps) {
+export const CONTACT_EMAIL = "contact@getfleetstudio.com";
+
+export function LandingFooter({ locale, onOpenLegal, onScrollToDemo }: LandingFooterProps) {
   const t = COPY[locale];
+  const fr = locale === "fr";
+  const linkCls =
+    "text-left transition-colors duration-150 hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:underline";
 
   return (
     <footer className={`${GeistSans.className} border-t border-[#262626]`}>
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 text-[13px] text-[#A3A3A3] sm:px-10">
-        <span>{t.landing.footerCopyright}</span>
-        <div className="flex items-center gap-6">
-          <button
-            type="button"
-            onClick={() => onOpenLegal("rgpd")}
-            className="transition-colors duration-150 hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:underline"
-          >
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-6 py-12 text-[13px] text-[#A3A3A3] sm:grid-cols-3 sm:px-10">
+        <div className="flex flex-col gap-3">
+          <FleetLogo />
+          <p className="max-w-[260px] leading-[1.6]">
+            {fr
+              ? "Votre flotte en showroom 3D, réservée directement sur WhatsApp."
+              : "Your fleet as a 3D showroom, booked directly on WhatsApp."}
+          </p>
+        </div>
+
+        <nav aria-label="Navigation" className="flex flex-col items-start gap-2.5">
+          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#F5F5F5]">Navigation</span>
+          <button type="button" onClick={onScrollToDemo} className={linkCls}>
+            {fr ? "Démo" : "Demo"}
+          </button>
+          <Link href="/login" className={linkCls}>
+            {fr ? "Se connecter" : "Log in"}
+          </Link>
+          <Link href="/login?mode=signup" className={linkCls}>
+            {fr ? "Créer un compte" : "Create account"}
+          </Link>
+        </nav>
+
+        <div className="flex flex-col items-start gap-2.5">
+          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#F5F5F5]">
+            {fr ? "Contact & Légal" : "Contact & Legal"}
+          </span>
+          <a href={`mailto:${CONTACT_EMAIL}`} className={linkCls}>
+            {CONTACT_EMAIL}
+          </a>
+          <button type="button" onClick={() => onOpenLegal("mentions")} className={linkCls}>
+            {fr ? "Mentions légales" : "Legal notice"}
+          </button>
+          <button type="button" onClick={() => onOpenLegal("rgpd")} className={linkCls}>
             {t.landing.rgpd}
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenLegal("cgu")}
-            className="transition-colors duration-150 hover:text-[#F5F5F5] focus-visible:outline-none focus-visible:underline"
-          >
-            {t.landing.cgu}
+          <button type="button" onClick={() => onOpenLegal("cgu")} className={linkCls}>
+            {fr ? "CGU / CGV" : "Terms"}
           </button>
         </div>
+      </div>
+      <div className="border-t border-[#262626] py-5 text-center text-[12px] text-[#A3A3A3]">
+        {t.landing.footerCopyright}
       </div>
     </footer>
   );

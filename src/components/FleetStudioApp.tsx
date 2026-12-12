@@ -31,6 +31,8 @@ import { FleetLogo } from "./FleetLogo";
 import {
   LandingActionSection,
   LandingFooter,
+  type LegalKind,
+  CONTACT_EMAIL,
   LandingHero,
   LandingNavbar,
 } from "./LandingSections";
@@ -108,7 +110,7 @@ export function FleetStudioApp() {
   const [studioReadyVehicles, setStudioReadyVehicles] = useState<
     Record<string, boolean>
   >({});
-  const [legalModal, setLegalModal] = useState<"rgpd" | "cgu" | null>(null);
+  const [legalModal, setLegalModal] = useState<LegalKind | null>(null);
 
   const [agencyFlow, setAgencyFlow] = useState<AgencyFlowStep>("idle");
   const [demoPopupVisible, setDemoPopupVisible] = useState(false);
@@ -374,7 +376,8 @@ export function FleetStudioApp() {
   }, []);
 
   useEffect(() => {
-    if (!heroReady) return;
+    // Aucun GLB du configurateur n'est chargé sur l'accueil : uniquement démo / onboarding.
+    if (!(prewarmStudio || view === "studio")) return;
     let cancelled = false;
     let idleId: number | undefined;
     const win = window as Window & {
@@ -404,7 +407,7 @@ export function FleetStudioApp() {
       } else {
         runGlbPreload();
       }
-    }, 1800);
+    }, 400);
 
     return () => {
       cancelled = true;
@@ -413,7 +416,7 @@ export function FleetStudioApp() {
         win.cancelIdleCallback?.(idleId);
       }
     };
-  }, [heroReady]);
+  }, [prewarmStudio, view]);
 
   const studioReady = Boolean(activeCar && studioReadyVehicles[activeCar.id]);
 
@@ -765,6 +768,7 @@ export function FleetStudioApp() {
           locale={locale}
           active={view === "carousel"}
           onScrollToDemo={scrollToDemo}
+          onStartOnboarding={handleOpenAgencyOnboarding}
           onHeroReady={handleHeroReady}
         />
 
@@ -925,8 +929,7 @@ export function FleetStudioApp() {
                 {activeCar.name}
               </h3>
               <p className="mt-0.5 text-[12px] font-light tracking-[0.06em] text-[#D4D4D8] sm:text-[13px]">
-                {locale === "fr" ? activeCar.specFr : activeCar.specEn} ·{" "}
-                {formatPrice(activeCar.basePrice, locale)}/{dayUnitShort}
+                {locale === "fr" ? activeCar.specFr : activeCar.specEn}
               </p>
             </div>
 
@@ -947,7 +950,11 @@ export function FleetStudioApp() {
         />
       </main>
 
-      <LandingFooter locale={locale} onOpenLegal={setLegalModal} />
+      <LandingFooter
+        locale={locale}
+        onOpenLegal={setLegalModal}
+        onScrollToDemo={scrollToDemo}
+      />
 
       {/* CANVAS CONFIGURATEUR 3D PERSISTANT (moteur 3D intact) */}
       {(prewarmStudio || view === "studio") && (
@@ -1777,12 +1784,30 @@ export function FleetStudioApp() {
       {legalModal && (
         <LegalModal
           title={
-            legalModal === "rgpd" ? t.landing.rgpdTitle : t.landing.cguTitle
+            legalModal === "rgpd"
+              ? t.landing.rgpdTitle
+              : legalModal === "mentions"
+                ? locale === "fr"
+                  ? "Mentions légales"
+                  : "Legal notice"
+                : t.landing.cguTitle
           }
           paragraphs={
             legalModal === "rgpd"
               ? t.landing.rgpdParagraphs
-              : t.landing.cguParagraphs
+              : legalModal === "mentions"
+                ? locale === "fr"
+                  ? [
+                      "FleetStudio est un service de showroom 3D destiné aux agences de location de véhicules.",
+                      `Contact : ${CONTACT_EMAIL}. Les informations d'identification de l'éditeur sont communiquées sur simple demande à cette adresse.`,
+                      "Hébergement : Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, États-Unis.",
+                    ]
+                  : [
+                      "FleetStudio is a 3D showroom service for vehicle rental agencies.",
+                      `Contact: ${CONTACT_EMAIL}. Publisher identification details are available on request at this address.`,
+                      "Hosting: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA.",
+                    ]
+                : t.landing.cguParagraphs
           }
           closeLabel={t.landing.close}
           onClose={() => setLegalModal(null)}

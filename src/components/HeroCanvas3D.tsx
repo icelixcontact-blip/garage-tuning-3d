@@ -6,16 +6,17 @@ import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { HeroCar911, WheelSpinTarget, collectPorscheWheels } from "./HeroCar911";
 
-const ENTRANCE_DURATION_S = 1.2;
+// Arrivée rapide et nerveuse (0.72s au lieu de 1.2s)
+const ENTRANCE_DURATION_S = 0.72;
 
 function smoothStepRange(value: number, edge0: number, edge1: number): number {
   const t = THREE.MathUtils.clamp((value - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-function easeOutQuart(t: number): number {
-  const inv = 1 - THREE.MathUtils.clamp(t, 0, 1);
-  return 1 - inv * inv * inv * inv;
+function easeOutExpo(t: number): number {
+  const clamped = THREE.MathUtils.clamp(t, 0, 1);
+  return clamped >= 1 ? 1 : 1 - Math.pow(2, -9 * clamped);
 }
 
 function createNeonGlowTexture(): THREE.CanvasTexture {
@@ -134,15 +135,19 @@ interface SharedRigState {
 interface HeroStageRigProps {
   scrollProgressRef: React.MutableRefObject<number>;
   rigStateRef: React.MutableRefObject<SharedRigState>;
+  wakeCanvasRef?: React.MutableRefObject<(() => void) | null>;
+  heroVisible: boolean;
   onSyncOverlays: (p: number) => void;
 }
 
 function HeroStageRig({
   scrollProgressRef,
   rigStateRef,
+  wakeCanvasRef,
+  heroVisible,
   onSyncOverlays,
 }: HeroStageRigProps) {
-  const { camera, size } = useThree();
+  const { camera, size, invalidate } = useThree();
   const isDesktop = size.width >= 900;
 
   const studioRigGroupRef = useRef<THREE.Group>(null);
@@ -160,7 +165,25 @@ function HeroStageRig({
     };
   }, [neonGlowTex]);
 
+  useEffect(() => {
+    if (wakeCanvasRef) {
+      wakeCanvasRef.current = invalidate;
+      return () => {
+        if (wakeCanvasRef.current === invalidate) {
+          wakeCanvasRef.current = null;
+        }
+      };
+    }
+  }, [wakeCanvasRef, invalidate]);
+
+  useEffect(() => {
+    if (heroVisible) {
+      invalidate();
+    }
+  }, [heroVisible, invalidate]);
+
   const dampedProgressRef = useRef(scrollProgressRef.current);
+  const lastSyncedPRef = useRef(-1);
   const currentCamPos = useRef(new THREE.Vector3(0, 0.72, isDesktop ? 6.65 : 7.2));
   const currentLookAt = useRef(new THREE.Vector3(0, 0.22, 0));
 
@@ -180,13 +203,16 @@ function HeroStageRig({
     currentLookAt.current.set(0, init.targetLookY, 0);
     camera.position.copy(currentCamPos.current);
     camera.lookAt(currentLookAt.current);
-  }, [camera, isDesktop, rigStateRef, scrollProgressRef]);
+    invalidate();
+  }, [camera, isDesktop, rigStateRef, scrollProgressRef, invalidate]);
 
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.1);
+    if (!heroVisible) return;
+
+    const dt = Math.min(delta, 0.05);
     const rawP = scrollProgressRef.current;
-    const p = THREE.MathUtils.damp(dampedProgressRef.current, rawP, 6.5, dt);
-    dampedProgressRef.current = p;
+    const p = THREE.MathUtils.damp(dampedProgressRef.current, rawP, 12, dt);
+    dampedProgressRef.current = Math.abs(p - rawP) < 0.0002 ? rawP : p;
 
     const {
       t12,
@@ -199,13 +225,13 @@ function HeroStageRig({
       targetCamY,
       targetCamZ,
       targetLookY,
-    } = computeRigTargets(p, isDesktop);
+    } = computeRigTargets(dampedProgressRef.current, isDesktop);
 
     const rig = rigStateRef.current;
-    rig.carBasePos.x = THREE.MathUtils.damp(rig.carBasePos.x, targetCarX, 7.5, dt);
-    rig.carBasePos.y = THREE.MathUtils.damp(rig.carBasePos.y, targetCarY, 7.5, dt);
-    rig.carBasePos.z = THREE.MathUtils.damp(rig.carBasePos.z, targetCarZ, 7.5, dt);
-    rig.carRotY = THREE.MathUtils.damp(rig.carRotY, targetRotY, 7.5, dt);
+    rig.carBasePos.x = THREE.MathUtils.damp(rig.carBasePos.x, targetCarX, 14, dt);
+    rig.carBasePos.y = THREE.MathUtils.damp(rig.carBasePos.y, targetCarY, 14, dt);
+    rig.carBasePos.z = THREE.MathUtils.damp(rig.carBasePos.z, targetCarZ, 14, dt);
+    rig.carRotY = THREE.MathUtils.damp(rig.carRotY, targetRotY, 14, dt);
     rig.t23 = t23;
 
     if (studioRigGroupRef.current) {
@@ -221,20 +247,38 @@ function HeroStageRig({
       floorMeshRef.current.position.z = THREE.MathUtils.lerp(4.9, 0.0, t12);
     }
 
-    currentCamPos.current.x = THREE.MathUtils.damp(currentCamPos.current.x, targetCamX, 7.5, dt);
-    currentCamPos.current.y = THREE.MathUtils.damp(currentCamPos.current.y, targetCamY, 7.5, dt);
-    currentCamPos.current.z = THREE.MathUtils.damp(currentCamPos.current.z, targetCamZ, 7.5, dt);
+    currentCamPos.current.x = THREE.MathUtils.damp(currentCamPos.current.x, targetCamX, 14, dt);
+    currentCamPos.current.y = THREE.MathUtils.damp(currentCamPos.current.y, targetCamY, 14, dt);
+    currentCamPos.current.z = THREE.MathUtils.damp(currentCamPos.current.z, targetCamZ, 14, dt);
 
     currentLookAt.current.set(
       0,
-      THREE.MathUtils.damp(currentLookAt.current.y, targetLookY, 7.5, dt),
+      THREE.MathUtils.damp(currentLookAt.current.y, targetLookY, 14, dt),
       0
     );
 
     camera.position.copy(currentCamPos.current);
     camera.lookAt(currentLookAt.current);
 
-    onSyncOverlays(p);
+    // Ne touche au DOM que si le scroll a réellement bougé (zéro recalcul CSS inutile à 60/120fps)
+    if (Math.abs(dampedProgressRef.current - lastSyncedPRef.current) > 0.0004) {
+      lastSyncedPRef.current = dampedProgressRef.current;
+      onSyncOverlays(dampedProgressRef.current);
+    }
+
+    // Continue le rendu tant que la caméra ou le scroll est encore en mouvement, sinon 0% GPU
+    const stillMoving =
+      Math.abs(dampedProgressRef.current - rawP) > 0.0002 ||
+      Math.abs(rig.carBasePos.x - targetCarX) > 0.001 ||
+      Math.abs(rig.carBasePos.y - targetCarY) > 0.001 ||
+      Math.abs(rig.carBasePos.z - targetCarZ) > 0.001 ||
+      Math.abs(rig.carRotY - targetRotY) > 0.001 ||
+      Math.abs(currentCamPos.current.y - targetCamY) > 0.001 ||
+      Math.abs(currentCamPos.current.z - targetCamZ) > 0.001;
+
+    if (stillMoving) {
+      invalidate();
+    }
   });
 
   return (
@@ -246,23 +290,23 @@ function HeroStageRig({
           <meshStandardMaterial color="#2b313c" metalness={0.8} roughness={0.28} />
         </mesh>
         <mesh position={[-1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
+          <cylinderGeometry args={[0.019, 0.019, 2.16, 12]} />
           <meshBasicMaterial color="#ffffff" toneMapped={false} />
         </mesh>
         <mesh position={[1.1, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.019, 0.019, 2.16, 16]} />
+          <cylinderGeometry args={[0.019, 0.019, 2.16, 12]} />
           <meshBasicMaterial color="#ffffff" toneMapped={false} />
         </mesh>
         <mesh position={[0, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.025, 0.025, 0.045, 12]} />
+          <cylinderGeometry args={[0.025, 0.025, 0.045, 10]} />
           <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
         </mesh>
         <mesh position={[-2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
+          <cylinderGeometry args={[0.023, 0.023, 0.03, 10]} />
           <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
         </mesh>
         <mesh position={[2.2, 0.005, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.023, 0.023, 0.03, 12]} />
+          <cylinderGeometry args={[0.023, 0.023, 0.03, 10]} />
           <meshStandardMaterial color="#232832" metalness={0.75} roughness={0.35} />
         </mesh>
         {neonGlowTex && (
@@ -280,30 +324,28 @@ function HeroStageRig({
           </mesh>
         )}
         <mesh position={[-2.06, 1.52, 0]}>
-          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 6]} />
           <meshBasicMaterial color="#323844" />
         </mesh>
         <mesh position={[0, 1.52, 0]}>
-          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 6]} />
           <meshBasicMaterial color="#323844" />
         </mesh>
         <mesh position={[2.06, 1.52, 0]}>
-          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 8]} />
+          <cylinderGeometry args={[0.0055, 0.0055, 3.0, 6]} />
           <meshBasicMaterial color="#323844" />
         </mesh>
       </group>
 
-      {/* Sol miroir noir laqué (y = 0) */}
+      {/* Sol miroir noir laqué léger (meshStandardMaterial au lieu de clearcoat physical) */}
       <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 4.9]} renderOrder={1}>
         <planeGeometry args={[28, 12]} />
-        <meshPhysicalMaterial
+        <meshStandardMaterial
           color="#020305"
           transparent
           opacity={0.28}
-          roughness={0.04}
-          metalness={0.25}
-          clearcoat={1.0}
-          clearcoatRoughness={0.03}
+          roughness={0.08}
+          metalness={0.35}
           depthWrite={false}
         />
       </mesh>
@@ -317,7 +359,7 @@ interface HeroPorscheActorProps {
 }
 
 function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
-  const { size } = useThree();
+  const { size, invalidate } = useThree();
   const isDesktop = size.width >= 900;
 
   const animatedGroupRef = useRef<THREE.Group>(null);
@@ -335,23 +377,12 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
   const entranceStartedRef = useRef(false);
   const entranceDoneRef = useRef(false);
   const entranceElapsedRef = useRef(0);
-  const entranceStartOffsetRef = useRef(isDesktop ? 6.2 : 4.8);
+  const entranceStartOffsetRef = useRef(isDesktop ? 5.2 : 4.0);
 
   useLayoutEffect(() => {
-    const hideHeadlightHalos = (root: THREE.Object3D | null) => {
-      if (!root) return;
-      root.traverse((obj) => {
-        if (obj instanceof THREE.Sprite) {
-          obj.visible = false;
-        }
-      });
-    };
-
     const car = carRef.current;
     const norm = normalizedGroupRef.current;
     const reflNorm = reflectionNormalizedGroupRef.current;
-    hideHeadlightHalos(car);
-    hideHeadlightHalos(reflectionCarRef.current);
 
     if (car && norm) {
       norm.position.set(0, 0, 0);
@@ -407,7 +438,7 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
     // Place immédiatement la voiture hors champ à droite avant le 1er rendu visible
     if (!entranceInitializedRef.current) {
       entranceInitializedRef.current = true;
-      entranceStartOffsetRef.current = isDesktop ? 6.2 : 4.8;
+      entranceStartOffsetRef.current = isDesktop ? 5.2 : 4.0;
       entranceElapsedRef.current = 0;
       entranceStartedRef.current = false;
       entranceDoneRef.current = false;
@@ -422,7 +453,8 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
         animatedGroupRef.current.rotation.y = rig.carRotY;
       }
     }
-  }, [isDesktop, rigStateRef]);
+    invalidate();
+  }, [isDesktop, rigStateRef, invalidate]);
 
   useFrame((_, delta) => {
     const rig = rigStateRef.current;
@@ -433,6 +465,7 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
         // Ignore le delta potentiellement élevé de la toute première frame après décodage GLB
         entranceStartedRef.current = true;
         currentOffsetX = entranceStartOffsetRef.current;
+        invalidate();
       } else {
         const dt = Math.min(delta, 0.05);
         entranceElapsedRef.current = Math.min(
@@ -440,10 +473,9 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
           entranceElapsedRef.current + dt
         );
         const u = entranceElapsedRef.current / ENTRANCE_DURATION_S;
-        const eased = easeOutQuart(u);
+        const eased = easeOutExpo(u);
         currentOffsetX = entranceStartOffsetRef.current * (1 - eased);
 
-        // Distance parcourue vers l'avant (de +X vers le centre) -> rotation exacte des 4 roues
         const distanceRolled = entranceStartOffsetRef.current * eased;
 
         const mainWheels = mainWheelsRef.current;
@@ -467,6 +499,8 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
         if (u >= 1) {
           entranceDoneRef.current = true;
           currentOffsetX = 0;
+        } else {
+          invalidate();
         }
       }
     }
@@ -486,7 +520,7 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
   });
 
   return (
-    <group ref={animatedGroupRef} position={[7.35, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
+    <group ref={animatedGroupRef} position={[6.35, -0.34, 0]} rotation={[0, -Math.PI / 2, 0]}>
       <group ref={normalizedGroupRef}>
         <HeroCar911 ref={carRef} onLoaded={onHeroReady} />
       </group>
@@ -504,6 +538,7 @@ export interface HeroCanvas3DProps {
   active: boolean;
   heroVisible: boolean;
   scrollProgressRef: React.MutableRefObject<number>;
+  wakeCanvasRef?: React.MutableRefObject<(() => void) | null>;
   onSyncOverlays: (p: number) => void;
   onHeroReady?: () => void;
 }
@@ -512,6 +547,7 @@ export function HeroCanvas3D({
   active,
   heroVisible,
   scrollProgressRef,
+  wakeCanvasRef,
   onSyncOverlays,
   onHeroReady,
 }: HeroCanvas3DProps) {
@@ -523,7 +559,7 @@ export function HeroCanvas3D({
 
   const envLightformers = useMemo(
     () => (
-      <Environment resolution={128} frames={1}>
+      <Environment resolution={64} frames={1}>
         <group>
           <Lightformer
             form="rect"
@@ -561,7 +597,7 @@ export function HeroCanvas3D({
     <Canvas
       dpr={[1, 1.5]}
       shadows={false}
-      frameloop={heroVisible && active ? "always" : "never"}
+      frameloop={heroVisible && active ? "demand" : "never"}
       camera={{ position: [0, 0.72, 6.65], fov: 32 }}
       gl={{
         alpha: true,
@@ -578,6 +614,8 @@ export function HeroCanvas3D({
       <HeroStageRig
         scrollProgressRef={scrollProgressRef}
         rigStateRef={rigStateRef}
+        wakeCanvasRef={wakeCanvasRef}
+        heroVisible={heroVisible}
         onSyncOverlays={onSyncOverlays}
       />
       <Suspense fallback={null}>

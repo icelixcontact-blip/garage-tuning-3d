@@ -63,7 +63,6 @@ const PROTECTED_BODY_KEYWORDS = [
 ] as const;
 
 function shouldHideBadgeMesh(child: THREE.Object3D): boolean {
-  // Ne masque jamais un groupe parent ni un nœud qui contient des enfants
   if (!(child instanceof THREE.Mesh) || child.children.length > 0) {
     return false;
   }
@@ -71,7 +70,6 @@ function shouldHideBadgeMesh(child: THREE.Object3D): boolean {
   const lower = (child.name || "").toLowerCase();
   if (!lower) return false;
 
-  // Ne masque jamais un élément de carrosserie ou structurel
   if (PROTECTED_BODY_KEYWORDS.some((kw) => lower.includes(kw))) {
     return false;
   }
@@ -128,7 +126,6 @@ function isFrontHeadlightMesh(mesh: THREE.Mesh): boolean {
   const matNames = mats.map((m) => (m?.name || "").toLowerCase()).join(" ");
   const combined = `${meshName} ${matNames}`;
 
-  // Exclut feux arrière, freins, éclairage intérieur/coffre et plaque
   if (
     combined.includes("lightrear") ||
     combined.includes("rlight") ||
@@ -165,30 +162,12 @@ function isFrontHeadlightMesh(mesh: THREE.Mesh): boolean {
   );
 }
 
-function createHeadlightSpriteTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const half = size / 2;
-  const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
-  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
-  grad.addColorStop(0.28, "rgba(245, 250, 255, 0.72)");
-  grad.addColorStop(0.62, "rgba(220, 238, 255, 0.22)");
-  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 interface SharedHeroMaterials {
   bodyPaintMat: THREE.MeshPhysicalMaterial;
   caliperRedMat: THREE.MeshPhysicalMaterial;
   headlightGlassMat: THREE.MeshPhysicalMaterial;
   headlightEmissiveMat: THREE.MeshStandardMaterial;
+  reflectionBodyMat: THREE.MeshStandardMaterial;
 }
 
 let cachedHeroMaterials: SharedHeroMaterials | null = null;
@@ -205,7 +184,6 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
     reflectivity: 1.0,
     envMapIntensity: 2.35,
   });
-  bodyPaintMat.needsUpdate = true;
 
   const caliperRedMat = new THREE.MeshPhysicalMaterial({
     name: "PaletteMaterial010",
@@ -216,7 +194,6 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.6,
   });
-  caliperRedMat.needsUpdate = true;
 
   const headlightGlassMat = new THREE.MeshPhysicalMaterial({
     name: "PaletteMaterial012",
@@ -229,7 +206,6 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
     opacity: 0.22,
     envMapIntensity: 1.8,
   });
-  headlightGlassMat.needsUpdate = true;
 
   const headlightEmissiveMat = new THREE.MeshStandardMaterial({
     name: "Light_T",
@@ -240,9 +216,23 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
     roughness: 0.12,
     metalness: 0.1,
   });
-  headlightEmissiveMat.needsUpdate = true;
 
-  cachedHeroMaterials = { bodyPaintMat, caliperRedMat, headlightGlassMat, headlightEmissiveMat };
+  // Matériau léger sans clearcoat pour le reflet miroir au sol (divise par ~3 le coût shader du reflet)
+  const reflectionBodyMat = new THREE.MeshStandardMaterial({
+    name: "HeroReflectionBody",
+    color: new THREE.Color("#07080b"),
+    metalness: 0.8,
+    roughness: 0.18,
+    envMapIntensity: 1.5,
+  });
+
+  cachedHeroMaterials = {
+    bodyPaintMat,
+    caliperRedMat,
+    headlightGlassMat,
+    headlightEmissiveMat,
+    reflectionBodyMat,
+  };
   return cachedHeroMaterials;
 }
 
@@ -272,7 +262,6 @@ export function collectPorscheWheels(root: THREE.Object3D | null): WheelSpinTarg
     const rimChild = obj.children.find((c) => c.name.toLowerCase().startsWith("rim"));
     if (!tireChild || !rimChild) return;
 
-    // Le hub droit est tourné de 180° autour de Y : on déduit le sens de rotation local X
     forwardVec.set(0, 0, 1).applyQuaternion(obj.quaternion);
     const direction: 1 | -1 = forwardVec.z >= 0 ? 1 : -1;
 
@@ -292,7 +281,6 @@ export function collectPorscheWheels(root: THREE.Object3D | null): WheelSpinTarg
 }
 
 export type HeroCar911Props = Omit<ThreeElements["group"], "ref"> & {
-  /** Chemin optionnel vers le .glb (par défaut /models/porsche-911.glb) */
   modelPath?: string;
   isReflection?: boolean;
   onLoaded?: () => void;
@@ -313,85 +301,72 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
   ) {
     const { scene } = useGLTF(modelPath, DRACO_DECODER_PATH);
 
-    const spriteTex = useMemo(
-      () =>
-        !isReflection && typeof document !== "undefined"
-          ? createHeadlightSpriteTexture()
-          : null,
-      [isReflection]
-    );
-
-    useEffect(() => {
-      return () => {
-        spriteTex?.dispose();
-      };
-    }, [spriteTex]);
-
-    const { clonedScene, meshNames, hiddenMeshNames } = useMemo(() => {
+    const clonedScene = useMemo(() => {
       const clone = scene.clone(true);
-      const allMeshes: string[] = [];
-      const hiddenMeshes: string[] = [];
 
-      const { bodyPaintMat, caliperRedMat, headlightGlassMat, headlightEmissiveMat } =
-        getSharedHeroMaterials();
+      const {
+        bodyPaintMat,
+        caliperRedMat,
+        headlightGlassMat,
+        headlightEmissiveMat,
+        reflectionBodyMat,
+      } = getSharedHeroMaterials();
 
       clone.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return;
 
-        const name = child.name || "(unnamed)";
-        allMeshes.push(name);
-
         if (shouldHideBadgeMesh(child)) {
           child.visible = false;
-          hiddenMeshes.push(name);
           return;
         }
 
-        // 1. Carrosserie de la 911 en noir brillant profond (#0B0B0D)
+        if (isReflection) {
+          const lower = (child.name || "").toLowerCase();
+          if (lower.includes("interior") || lower.includes("seat") || lower.includes("dash")) {
+            child.visible = false;
+            return;
+          }
+          if (isFrontHeadlightMesh(child)) {
+            child.material = headlightEmissiveMat;
+            return;
+          }
+          if (isPorscheBodyMesh(child)) {
+            child.material = reflectionBodyMat;
+            return;
+          }
+          if (isFrontHeadlightGlassMesh(child)) {
+            child.visible = false;
+            return;
+          }
+          return;
+        }
+
         if (isPorscheBodyMesh(child)) {
           child.material = bodyPaintMat;
           return;
         }
 
-        // 2. Étriers de frein Porsche rouge brillant (#D91B24) comme sur le visuel de référence
         if (isBrakeCaliperMesh(child)) {
           child.material = caliperRedMat;
           return;
         }
 
-        // 3. Verre extérieur des optiques avant transparent et lumineux
         if (isFrontHeadlightGlassMesh(child)) {
           child.material = headlightGlassMat;
           return;
         }
 
-        // 4. Phares avant allumés (emissive: #FFFFFF, emissiveIntensity: 3, toneMapped: false)
         if (isFrontHeadlightMesh(child)) {
           child.material = headlightEmissiveMat;
         }
       });
 
-      return {
-        clonedScene: clone,
-        meshNames: allMeshes,
-        hiddenMeshNames: hiddenMeshes,
-      };
-    }, [scene]);
+      return clone;
+    }, [scene, isReflection]);
 
     useEffect(() => {
       onLoaded?.();
     }, [onLoaded]);
-
-    useEffect(() => {
-      if (!isReflection && process.env.NODE_ENV === "development") {
-        console.log("[HeroCar911] Meshes du .glb (%d total):", meshNames.length, meshNames);
-        console.log(
-          "[HeroCar911] Meshes masqués (%d):",
-          hiddenMeshNames.length,
-          hiddenMeshNames
-        );
-      }
-    }, [isReflection, meshNames, hiddenMeshNames]);
 
     return (
       <group
@@ -402,42 +377,6 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
         {...groupProps}
       >
         <primitive object={clonedScene} />
-
-        {/* 2 petits halos lumineux légers placés directement au niveau des optiques avant */}
-        {spriteTex && (
-          <>
-            <sprite
-              position={[-0.0069, 0.0069, 0.0181]}
-              scale={[0.0042, 0.0042, 0.0042]}
-              renderOrder={3}
-            >
-              <spriteMaterial
-                map={spriteTex}
-                color="#FFFFFF"
-                transparent
-                opacity={0.85}
-                depthWrite={false}
-                toneMapped={false}
-                blending={THREE.AdditiveBlending}
-              />
-            </sprite>
-            <sprite
-              position={[0.0069, 0.0069, 0.0181]}
-              scale={[0.0042, 0.0042, 0.0042]}
-              renderOrder={3}
-            >
-              <spriteMaterial
-                map={spriteTex}
-                color="#FFFFFF"
-                transparent
-                opacity={0.85}
-                depthWrite={false}
-                toneMapped={false}
-                blending={THREE.AdditiveBlending}
-              />
-            </sprite>
-          </>
-        )}
       </group>
     );
   }

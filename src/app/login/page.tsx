@@ -1,14 +1,24 @@
 "use client";
 
-import React from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
 import { FleetLogo } from "@/components/FleetLogo";
 import { AuthForm } from "@/components/AuthForm";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageInner />
+    </Suspense>
+  );
+}
+
+function LoginPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
 
   return (
     <div
@@ -82,7 +92,7 @@ export default function LoginPage() {
           </div>
 
           <AuthForm
-            defaultMode="signin"
+            defaultMode={initialMode}
             onAuthenticated={() => {
               router.push("/dashboard");
             }}

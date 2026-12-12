@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["three"],
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
+  images: {
+    unoptimized: true,
+  },
   async headers() {
     return [
       {
