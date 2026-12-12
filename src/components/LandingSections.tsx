@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -780,12 +780,12 @@ export function LandingFooter({ locale, onOpenLegal, onScrollToDemo }: LandingFo
           <button type="button" onClick={() => onOpenLegal("mentions")} className={linkCls}>
             {fr ? "Mentions légales" : "Legal notice"}
           </button>
-          <button type="button" onClick={() => onOpenLegal("rgpd")} className={linkCls}>
-            {t.landing.rgpd}
-          </button>
-          <button type="button" onClick={() => onOpenLegal("cgu")} className={linkCls}>
-            {fr ? "CGU / CGV" : "Terms"}
-          </button>
+          <Link href="/confidentialite" className={linkCls}>
+            {fr ? "Confidentialité & RGPD" : "Privacy & GDPR"}
+          </Link>
+          <Link href="/cgu" className={linkCls}>
+            {fr ? "CGU" : "Terms"}
+          </Link>
         </div>
       </div>
       <div className="border-t border-[#262626] py-5 text-center text-[12px] text-[#A3A3A3]">
