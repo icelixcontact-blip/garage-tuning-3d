@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "fleetview",
+  "name": "fleetstudio",
   "keep_vars": true,
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
@@ -15,7 +15,7 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "fleetview"
+      "service": "fleetstudio"
     }
   ]
 }
