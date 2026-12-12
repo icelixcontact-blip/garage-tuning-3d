@@ -167,7 +167,6 @@ interface SharedHeroMaterials {
   caliperRedMat: THREE.MeshPhysicalMaterial;
   headlightGlassMat: THREE.MeshPhysicalMaterial;
   headlightEmissiveMat: THREE.MeshStandardMaterial;
-  reflectionBodyMat: THREE.MeshStandardMaterial;
 }
 
 let cachedHeroMaterials: SharedHeroMaterials | null = null;
@@ -217,21 +216,11 @@ function getSharedHeroMaterials(): SharedHeroMaterials {
     metalness: 0.1,
   });
 
-  // Matériau léger sans clearcoat pour le reflet miroir au sol (divise par ~3 le coût shader du reflet)
-  const reflectionBodyMat = new THREE.MeshStandardMaterial({
-    name: "HeroReflectionBody",
-    color: new THREE.Color("#07080b"),
-    metalness: 0.8,
-    roughness: 0.18,
-    envMapIntensity: 1.5,
-  });
-
   cachedHeroMaterials = {
     bodyPaintMat,
     caliperRedMat,
     headlightGlassMat,
     headlightEmissiveMat,
-    reflectionBodyMat,
   };
   return cachedHeroMaterials;
 }
@@ -282,7 +271,6 @@ export function collectPorscheWheels(root: THREE.Object3D | null): WheelSpinTarg
 
 export type HeroCar911Props = Omit<ThreeElements["group"], "ref"> & {
   modelPath?: string;
-  isReflection?: boolean;
   onLoaded?: () => void;
 };
 
@@ -290,7 +278,6 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
   function HeroCar911(
     {
       modelPath = HERO_CAR_911_MODEL_PATH,
-      isReflection = false,
       onLoaded,
       position,
       rotation,
@@ -309,7 +296,6 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
         caliperRedMat,
         headlightGlassMat,
         headlightEmissiveMat,
-        reflectionBodyMat,
       } = getSharedHeroMaterials();
 
       clone.traverse((child) => {
@@ -317,27 +303,6 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
 
         if (shouldHideBadgeMesh(child)) {
           child.visible = false;
-          return;
-        }
-
-        if (isReflection) {
-          const lower = (child.name || "").toLowerCase();
-          if (lower.includes("interior") || lower.includes("seat") || lower.includes("dash")) {
-            child.visible = false;
-            return;
-          }
-          if (isFrontHeadlightMesh(child)) {
-            child.material = headlightEmissiveMat;
-            return;
-          }
-          if (isPorscheBodyMesh(child)) {
-            child.material = reflectionBodyMat;
-            return;
-          }
-          if (isFrontHeadlightGlassMesh(child)) {
-            child.visible = false;
-            return;
-          }
           return;
         }
 
@@ -362,7 +327,7 @@ export const HeroCar911 = forwardRef<THREE.Group, HeroCar911Props>(
       });
 
       return clone;
-    }, [scene, isReflection]);
+    }, [scene]);
 
     useEffect(() => {
       onLoaded?.();

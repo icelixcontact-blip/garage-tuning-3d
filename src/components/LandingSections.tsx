@@ -219,6 +219,7 @@ export function LandingHero({
 }: LandingHeroProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const scrollProgressRef = useRef<number>(0);
+  const wakeCanvasRef = useRef<(() => void) | null>(null);
 
   const step1Ref = useRef<HTMLDivElement | null>(null);
   const step2Ref = useRef<HTMLDivElement | null>(null);
@@ -244,6 +245,7 @@ export function LandingHero({
       const scrollable = Math.max(1, rect.height - window.innerHeight);
       const nextP = clamp(-rect.top / scrollable, 0, 1);
       scrollProgressRef.current = nextP;
+      wakeCanvasRef.current?.();
       applyHeroOverlays(nextP, {
         step1Ref,
         step2Ref,
@@ -474,6 +476,7 @@ export function LandingHero({
               active={active}
               heroVisible={heroVisible}
               scrollProgressRef={scrollProgressRef}
+              wakeCanvasRef={wakeCanvasRef}
               onSyncOverlays={syncOverlays}
               onHeroReady={onHeroReady}
             />
