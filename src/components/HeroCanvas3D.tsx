@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { HeroCar911, WheelSpinTarget, collectPorscheWheels } from "./HeroCar911";
 
@@ -337,15 +337,15 @@ function HeroStageRig({
         </mesh>
       </group>
 
-      {/* Sol de studio sombre mat/satiné léger */}
-      <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 4.9]} renderOrder={1}>
+      {/* Sol miroir noir laqué léger (meshStandardMaterial au lieu de clearcoat physical) */}
+      <mesh ref={floorMeshRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 4.9]} renderOrder={1}>
         <planeGeometry args={[28, 12]} />
         <meshStandardMaterial
-          color="#050608"
+          color="#020305"
           transparent
-          opacity={0.52}
-          roughness={0.86}
-          metalness={0.08}
+          opacity={0.28}
+          roughness={0.08}
+          metalness={0.35}
           depthWrite={false}
         />
       </mesh>
@@ -365,7 +365,12 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
   const animatedGroupRef = useRef<THREE.Group>(null);
   const normalizedGroupRef = useRef<THREE.Group>(null);
   const carRef = useRef<THREE.Group>(null);
+  const reflectionGroupRef = useRef<THREE.Group>(null);
+  const reflectionNormalizedGroupRef = useRef<THREE.Group>(null);
+  const reflectionCarRef = useRef<THREE.Group>(null);
+
   const mainWheelsRef = useRef<WheelSpinTarget[]>([]);
+  const reflWheelsRef = useRef<WheelSpinTarget[]>([]);
 
   // État d'entrée animée depuis la droite (+X) vers la position cible
   const entranceInitializedRef = useRef(false);
@@ -377,6 +382,7 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
   useLayoutEffect(() => {
     const car = carRef.current;
     const norm = normalizedGroupRef.current;
+    const reflNorm = reflectionNormalizedGroupRef.current;
 
     if (car && norm) {
       norm.position.set(0, 0, 0);
@@ -413,11 +419,20 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
           );
         }
 
+        if (reflNorm) {
+          reflNorm.scale.copy(norm.scale);
+          reflNorm.rotation.copy(norm.rotation);
+          reflNorm.position.copy(norm.position);
+        }
       }
 
       // Repère les 4 roues (pneus + jantes) et mesure leur rayon monde exact
       norm.updateMatrixWorld(true);
       mainWheelsRef.current = collectPorscheWheels(car);
+      if (reflectionCarRef.current && reflNorm) {
+        reflNorm.updateMatrixWorld(true);
+        reflWheelsRef.current = collectPorscheWheels(reflectionCarRef.current);
+      }
     }
 
     // Place immédiatement la voiture hors champ à droite avant le 1er rendu visible
@@ -472,6 +487,15 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
           }
         }
 
+        const reflWheels = reflWheelsRef.current;
+        for (let i = 0; i < reflWheels.length; i++) {
+          const w = reflWheels[i];
+          const angle = (distanceRolled / w.worldRadius) * w.direction;
+          for (let j = 0; j < w.nodes.length; j++) {
+            w.nodes[j].rotation.x = angle;
+          }
+        }
+
         if (u >= 1) {
           entranceDoneRef.current = true;
           currentOffsetX = 0;
@@ -490,6 +514,9 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
       animatedGroupRef.current.rotation.y = rig.carRotY;
     }
 
+    if (reflectionGroupRef.current) {
+      reflectionGroupRef.current.visible = rig.t23 < 0.7;
+    }
   });
 
   return (
@@ -498,16 +525,11 @@ function HeroPorscheActor({ rigStateRef, onHeroReady }: HeroPorscheActorProps) {
         <HeroCar911 ref={carRef} onLoaded={onHeroReady} />
       </group>
 
-      <ContactShadows
-        position={[0, 0.003, 0]}
-        frames={1}
-        resolution={256}
-        scale={7.2}
-        blur={2.1}
-        far={2.2}
-        opacity={0.82}
-        color="#000000"
-      />
+      <group ref={reflectionGroupRef} scale={[1, -1, 1]}>
+        <group ref={reflectionNormalizedGroupRef}>
+          <HeroCar911 ref={reflectionCarRef} isReflection />
+        </group>
+      </group>
     </group>
   );
 }
