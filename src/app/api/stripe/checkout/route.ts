@@ -140,6 +140,11 @@ export async function POST(request: Request) {
         params.set("line_items[0][quantity]", "1");
       }
 
+      const exitCoupon = (process.env.STRIPE_EXIT_COUPON_ID || "").trim();
+      if (body?.applyExitDiscount === true && exitCoupon) {
+        params.set("discounts[0][coupon]", exitCoupon);
+      }
+
       const stripeRes = await fetch(
         "https://api.stripe.com/v1/checkout/sessions",
         {

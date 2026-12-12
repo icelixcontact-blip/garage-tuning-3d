@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { AlertTriangle, ArrowRight, Check, Lock, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowRight, Check, Lock, X } from "lucide-react";
 import { slugifyAgencyName } from "@/lib/supabase";
 
 export type PaywallPlanKey =
@@ -60,6 +60,31 @@ export function ShowroomPaywall({
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
 
+  const EXIT_FLAG = "fleetstudio_exit_offer_seen";
+
+  // Exit-intent (desktop) : souris qui quitte par le haut, une fois par session
+  useEffect(() => {
+    if (!open || confirmClose) return;
+    if (
+      typeof window === "undefined" ||
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    ) {
+      return;
+    }
+    const onMouseOut = (e: MouseEvent) => {
+      if (e.relatedTarget || e.clientY > 0) return;
+      try {
+        if (sessionStorage.getItem(EXIT_FLAG)) return;
+        sessionStorage.setItem(EXIT_FLAG, "1");
+      } catch {
+        /* sessionStorage indisponible */
+      }
+      setConfirmClose(true);
+    };
+    document.addEventListener("mouseout", onMouseOut);
+    return () => document.removeEventListener("mouseout", onMouseOut);
+  }, [open, confirmClose]);
+
   if (!open) return null;
 
   const displayAgencyName = agencyName.trim() || "votre agence";
@@ -68,22 +93,41 @@ export function ShowroomPaywall({
   const activePlan: PaywallPlanKey =
     selectedColumn === "annual" ? annualTab : selectedColumn;
 
-  const handleCheckout = async () => {
+  const exitPlan =
+    annualTab === "max_yearly"
+      ? {
+          label: "MAX · Annuel",
+          oldPrice: "948 €",
+          newPrice: "805,80 €",
+          features: MAX_FEATURES,
+        }
+      : {
+          label: "STARTER · Annuel",
+          oldPrice: "396 €",
+          newPrice: "336,60 €",
+          features: STARTER_FEATURES,
+        };
+
+  const handleCheckout = async (applyExitDiscount = false) => {
     if (loading) return;
     setLoading(true);
     setError(null);
     try {
+      const checkoutPlan: PaywallPlanKey = applyExitDiscount
+        ? annualTab
+        : activePlan;
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          plan: activePlan,
-          priceId: CLIENT_PRICE_IDS[activePlan] || undefined,
+          plan: checkoutPlan,
+          priceId: CLIENT_PRICE_IDS[checkoutPlan] || undefined,
           agencyName: displayAgencyName,
           whatsappPhone,
           userId,
           email,
           uiMode: "hosted",
+          ...(applyExitDiscount ? { applyExitDiscount: true } : {}),
         }),
       });
       const data = await res.json();
@@ -122,25 +166,78 @@ export function ShowroomPaywall({
       className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#050507]/60 p-3 backdrop-blur-[5px] sm:p-5"
     >
       {confirmClose ? (
-        /* Écran de dernière chance avant fermeture */
-        <div className="relative my-auto w-full max-w-md rounded-2xl border border-white/20 bg-[#0B0B0E]/98 p-6 text-center text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.95)] sm:p-8">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/30 bg-amber-400/10 text-amber-300">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <h2 className="mt-4 text-[20px] font-semibold leading-snug tracking-[-0.015em] text-white sm:text-[22px]">
-            {displayAgencyName}, votre showroom 3D configuré va être perdu
-          </h2>
-          <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#A3A3A3]">
-            Vos véhicules, couleurs, tarifs kilométriques et disponibilités ne
-            seront pas publiés et votre lien public restera verrouillé.
-          </p>
-          <div className="mt-6 flex flex-col gap-2.5">
+        /* Pop-up de dernière chance -15 % */
+        <div className="relative my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-[#262626] bg-[#0B0B0E] px-5 pb-6 pt-9 text-center text-[#F5F5F5] shadow-[0_32px_100px_rgba(0,0,0,0.95)] sm:px-10 sm:pb-8 sm:pt-11">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent shadow-[0_0_18px_rgba(255,255,255,0.55)]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 64% 40% at 50% 0%, rgba(255,255,255,0.08) 0%, transparent 72%)",
+            }}
+          />
+          <div className="relative">
+            <p className="text-[11px] font-medium uppercase tracking-[0.26em] text-[#8A8A94]">
+              OFFRE UNIQUE · DERNIÈRE CHANCE
+            </p>
+            <h2 className="mt-3 text-[26px] font-medium leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+              {displayAgencyName}, profitez de -15 % avant de partir
+            </h2>
+            <p className="mx-auto mt-3 max-w-lg text-[14px] leading-relaxed text-[#A3A3A3]">
+              Vos véhicules, couleurs, tarifs kilométriques et disponibilités
+              sont prêts à être publiés.
+            </p>
+
+            <div className="mt-7 rounded-xl border border-white/10 bg-[#111] p-5 text-left sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                  {exitPlan.label}
+                </p>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#050507]">
+                  -15 % appliqués automatiquement
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-[18px] tabular-nums text-[#71717A] line-through">
+                  {exitPlan.oldPrice}
+                </span>
+                <span className="text-[38px] font-semibold tabular-nums leading-none text-white">
+                  {exitPlan.newPrice}
+                </span>
+                <span className="text-[13px] text-[#A3A3A3]">/an</span>
+              </div>
+              <ul className="mt-4 grid grid-cols-1 gap-2 border-t border-white/10 pt-4 text-[12.5px] text-[#D4D4D8] sm:grid-cols-2">
+                {exitPlan.features.map((f) => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/80" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {error && (
+              <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+                {error}
+              </p>
+            )}
+
             <button
               type="button"
-              onClick={() => setConfirmClose(false)}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-6 text-[13px] font-semibold text-[#050507] transition-opacity hover:opacity-90"
+              disabled={loading}
+              onClick={() => handleCheckout(true)}
+              className="mt-6 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-white px-7 text-[14px] font-semibold tracking-[0.02em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
             >
-              <span>Retourner au showroom de {displayAgencyName}</span>
+              <span>
+                {loading
+                  ? "Redirection vers Stripe..."
+                  : `Débloquer le showroom de ${displayAgencyName} (-15 %)`}
+              </span>
+              <ArrowRight className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -148,9 +245,9 @@ export function ShowroomPaywall({
                 setConfirmClose(false);
                 onClose();
               }}
-              className="inline-flex h-10 w-full items-center justify-center rounded-full border border-[#2A2A32] px-5 text-[12.5px] text-[#A3A3A3] transition-colors hover:border-[#40404A] hover:text-white"
+              className="mt-4 text-[12.5px] text-[#71717A] underline-offset-4 transition-colors hover:text-[#A3A3A3] hover:underline"
             >
-              Fermer et perdre ma configuration
+              Non merci, fermer et perdre ma configuration
             </button>
           </div>
         </div>
@@ -383,7 +480,7 @@ export function ShowroomPaywall({
             <button
               type="button"
               disabled={loading}
-              onClick={handleCheckout}
+              onClick={() => handleCheckout()}
               className="inline-flex h-11 w-full max-w-md items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-7 text-[13px] font-semibold tracking-[0.04em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
             >
               <span>
