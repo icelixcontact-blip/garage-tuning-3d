@@ -72,6 +72,7 @@ export interface BookingRecord {
 export const ONBOARDING_STORAGE_KEY = "fleetstudio_onboarding_draft";
 export const LOCAL_AGENCY_STORAGE_KEY = "fleetstudio_active_agency";
 export const LOCAL_BOOKINGS_STORAGE_KEY = "fleetstudio_local_bookings";
+export const OAUTH_NEXT_STORAGE_KEY = "fleetstudio_oauth_next";
 
 export const DEFAULT_ONBOARDING_FLEET: AgencyFleetItem[] = [
   { id: "golf-8-r", enabled: true, pricePerDay: 290 },

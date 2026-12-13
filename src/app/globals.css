@@ -100,6 +100,43 @@ input[type="range"].studio-slider::-moz-range-thumb {
   animation: paywall-card-bounce 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+
+/* Animation orbitale GPU ultra fluide pour les 4 badges autour de la Porsche (auth split-screen) */
+@keyframes floatOrbit {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0px);
+  }
+  25% {
+    transform: translate3d(4px, -7px, 0px);
+  }
+  50% {
+    transform: translate3d(-3px, -11px, 0px);
+  }
+  75% {
+    transform: translate3d(-5px, -4px, 0px);
+  }
+}
+
+.animate-float-orbit-1 {
+  will-change: transform;
+  animation: floatOrbit 5.6s ease-in-out infinite;
+}
+
+.animate-float-orbit-2 {
+  will-change: transform;
+  animation: floatOrbit 6.4s ease-in-out -1.6s infinite;
+}
+
+.animate-float-orbit-3 {
+  will-change: transform;
+  animation: floatOrbit 6.8s ease-in-out -3.1s infinite;
+}
+
+.animate-float-orbit-4 {
+  will-change: transform;
+  animation: floatOrbit 5.2s ease-in-out -4.2s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -109,5 +146,11 @@ input[type="range"].studio-slider::-moz-range-thumb {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .animate-float-orbit-1,
+  .animate-float-orbit-2,
+  .animate-float-orbit-3,
+  .animate-float-orbit-4 {
+    animation: none !important;
   }
 }

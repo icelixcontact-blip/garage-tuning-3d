@@ -4,7 +4,13 @@ import React, { useRef, useState } from "react";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { Loader2 } from "lucide-react";
 import { GoogleLogo } from "./GoogleLogo";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  OAUTH_NEXT_STORAGE_KEY,
+  isSupabaseConfigured,
+  loadOnboardingDraft,
+  saveOnboardingDraft,
+  supabase,
+} from "@/lib/supabase";
 
 export interface AuthUserSession {
   id: string;
@@ -16,17 +22,20 @@ interface AuthFormProps {
   submitLabelSignUp?: string;
   submitLabelSignIn?: string;
   compact?: boolean;
-  onAuthenticated: (user: AuthUserSession) => void;
+  onModeChange?: (mode: "signup" | "signin") => void;
+  onAuthenticated: (user: AuthUserSession, mode: "signup" | "signin") => void;
 }
 
 export function AuthForm({
   defaultMode = "signup",
-  submitLabelSignUp = "Créer mon compte agence",
+  submitLabelSignUp = "Créer mon compte",
   submitLabelSignIn = "Se connecter",
   compact = false,
+  onModeChange,
   onAuthenticated,
 }: AuthFormProps) {
   const [mode, setMode] = useState<"signup" | "signin">(defaultMode);
+  const [agencyName, setAgencyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [captchaToken, setCaptchaToken] = useState<string>("");
@@ -38,11 +47,26 @@ export function AuthForm({
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
 
+  function switchMode(nextMode: "signup" | "signin") {
+    setMode(nextMode);
+    setErrorMsg(null);
+    onModeChange?.(nextMode);
+  }
+
   async function handleGoogleSignIn() {
     if (googleLoading || loading) return;
     setErrorMsg(null);
     setGoogleLoading(true);
     try {
+      if (typeof window !== "undefined") {
+        const nextTarget = mode === "signup" ? "/onboarding" : "/dashboard";
+        window.sessionStorage.setItem(OAUTH_NEXT_STORAGE_KEY, nextTarget);
+        if (mode === "signup" && agencyName.trim()) {
+          const draft = loadOnboardingDraft();
+          saveOnboardingDraft({ ...draft, agencyName: agencyName.trim() });
+        }
+      }
+
       if (!isSupabaseConfigured) {
         setErrorMsg(
           "Google OAuth nécessite Supabase configuré (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY et provider Google actif)."
@@ -75,7 +99,14 @@ export function AuthForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || googleLoading) return;
     setErrorMsg(null);
+
+    const cleanAgencyName = agencyName.trim();
+    if (mode === "signup" && !cleanAgencyName) {
+      setErrorMsg("Veuillez renseigner le nom de votre agence.");
+      return;
+    }
 
     if (!email.trim() || !password.trim()) {
       setErrorMsg("Veuillez renseigner votre email et votre mot de passe.");
@@ -83,27 +114,38 @@ export function AuthForm({
     }
 
     if (!captchaToken) {
-      setErrorMsg("Veuillez valider la vérification anti-robot Cloudflare Turnstile.");
+      setErrorMsg(
+        "Veuillez valider la vérification anti-robot Cloudflare Turnstile."
+      );
       return;
     }
 
     setLoading(true);
     try {
       if (mode === "signup") {
+        if (typeof window !== "undefined" && cleanAgencyName) {
+          const draft = loadOnboardingDraft();
+          saveOnboardingDraft({ ...draft, agencyName: cleanAgencyName });
+        }
+
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             captchaToken,
+            data: cleanAgencyName ? { agency_name: cleanAgencyName } : undefined,
           },
         });
 
         if (error) {
           if (!isSupabaseConfigured) {
-            onAuthenticated({
-              id: `agency_user_${Date.now()}`,
-              email: email.trim(),
-            });
+            onAuthenticated(
+              {
+                id: `agency_user_${Date.now()}`,
+                email: email.trim(),
+              },
+              "signup"
+            );
             return;
           }
           setErrorMsg(error.message);
@@ -113,10 +155,13 @@ export function AuthForm({
         }
 
         if (data?.user) {
-          onAuthenticated({
-            id: data.user.id,
-            email: data.user.email || email.trim(),
-          });
+          onAuthenticated(
+            {
+              id: data.user.id,
+              email: data.user.email || email.trim(),
+            },
+            "signup"
+          );
           return;
         }
       } else {
@@ -130,10 +175,13 @@ export function AuthForm({
 
         if (error) {
           if (!isSupabaseConfigured) {
-            onAuthenticated({
-              id: `agency_user_${Date.now()}`,
-              email: email.trim(),
-            });
+            onAuthenticated(
+              {
+                id: `agency_user_${Date.now()}`,
+                email: email.trim(),
+              },
+              "signin"
+            );
             return;
           }
           setErrorMsg(error.message);
@@ -143,23 +191,31 @@ export function AuthForm({
         }
 
         if (data?.user) {
-          onAuthenticated({
-            id: data.user.id,
-            email: data.user.email || email.trim(),
-          });
+          onAuthenticated(
+            {
+              id: data.user.id,
+              email: data.user.email || email.trim(),
+            },
+            "signin"
+          );
           return;
         }
       }
     } catch (err) {
       if (!isSupabaseConfigured) {
-        onAuthenticated({
-          id: `agency_user_${Date.now()}`,
-          email: email.trim(),
-        });
+        onAuthenticated(
+          {
+            id: `agency_user_${Date.now()}`,
+            email: email.trim(),
+          },
+          mode
+        );
         return;
       }
       setErrorMsg(
-        err instanceof Error ? err.message : "Erreur lors de l'authentification."
+        err instanceof Error
+          ? err.message
+          : "Erreur lors de l'authentification."
       );
       turnstileRef.current?.reset();
       setCaptchaToken("");
@@ -173,90 +229,120 @@ export function AuthForm({
       onSubmit={handleSubmit}
       className="flex w-full flex-col gap-3.5 text-left text-[#F5F5F5]"
     >
-      {/* Sélecteur Inscription / Connexion au style des cartes d'accueil (#121212 / #262626) */}
-      <div className="flex items-center justify-between rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 p-1 text-[11px] uppercase tracking-[0.16em]">
+      {/* Onglets sobres Inscription / Connexion */}
+      <div className="flex items-center rounded-xl border border-white/10 bg-[#0B0E14]/70 p-1 text-[12px] backdrop-blur-sm">
         <button
           type="button"
-          onClick={() => {
-            setMode("signup");
-            setErrorMsg(null);
-          }}
-          className={`flex-1 rounded-[6px] py-2 font-medium transition-colors duration-150 ${
-            mode === "signup"
-              ? "bg-[#F5F5F5] text-[#0A0A0A]"
-              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
-          }`}
-        >
-          Inscription
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("signin");
-            setErrorMsg(null);
-          }}
-          className={`flex-1 rounded-[6px] py-2 font-medium transition-colors duration-150 ${
+          onClick={() => switchMode("signin")}
+          className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
             mode === "signin"
-              ? "bg-[#F5F5F5] text-[#0A0A0A]"
+              ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
               : "text-[#A3A3A3] hover:text-[#F5F5F5]"
           }`}
         >
           Connexion
         </button>
+        <button
+          type="button"
+          onClick={() => switchMode("signup")}
+          className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+            mode === "signup"
+              ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
+              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+          }`}
+        >
+          Inscription
+        </button>
       </div>
 
+      {/* Bouton principal Google */}
       <button
         type="button"
         disabled={googleLoading || loading}
         onClick={handleGoogleSignIn}
-        className="flex h-11 w-full items-center justify-center gap-3 rounded-[8px] border border-[#2F2F37] bg-[#0A0A0A]/90 px-4 text-[13.5px] font-medium text-white transition-colors hover:border-white/40 hover:bg-[#17171D] disabled:opacity-50"
+        className="flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-[#0D1017]/85 px-4 text-[13.5px] font-medium text-white backdrop-blur-sm transition-all duration-200 ease-out hover:-translate-y-[1px] hover:border-white/35 hover:bg-[#151923] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-60"
       >
         {googleLoading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <>
+            <Loader2 className="h-4 w-4 animate-spin text-white/90" />
+            <span>Redirection vers Google...</span>
+          </>
         ) : (
-          <GoogleLogo size={18} />
+          <>
+            <GoogleLogo size={18} />
+            <span>Continuer avec Google</span>
+          </>
         )}
-        <span>Continuer avec Google</span>
       </button>
 
+      {/* Séparateur fin */}
       <div className="my-0.5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-[#26262A]" />
-        <span className="text-[11px] uppercase tracking-[0.18em] text-[#71717A]">
-          ou par email
-        </span>
-        <div className="h-px flex-1 bg-[#26262A]" />
+        <div className="h-px flex-1 bg-white/10" />
+        <span className="text-[11px] text-[#71717A]">ou</span>
+        <div className="h-px flex-1 bg-white/10" />
       </div>
 
+      {/* Nom d'agence uniquement à l'inscription */}
+      {mode === "signup" && (
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="auth-agency-name"
+            className="text-[12px] font-medium text-[#D4D4D8]"
+          >
+            Nom de l&apos;agence
+          </label>
+          <input
+            id="auth-agency-name"
+            type="text"
+            required
+            value={agencyName}
+            onChange={(e) => setAgencyName(e.target.value)}
+            placeholder="Ex : Prestige Drive Paris"
+            className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+          />
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
-          Email professionnel
+        <label
+          htmlFor="auth-email"
+          className="text-[12px] font-medium text-[#D4D4D8]"
+        >
+          E-mail professionnel
         </label>
         <input
+          id="auth-email"
           type="email"
           required
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="contact@mon-agence.fr"
-          className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3.5 text-[13px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] uppercase tracking-[0.16em] text-[#A3A3A3]">
+        <label
+          htmlFor="auth-password"
+          className="text-[12px] font-medium text-[#D4D4D8]"
+        >
           Mot de passe
         </label>
         <input
+          id="auth-password"
           type="password"
           required
           minLength={6}
+          autoComplete={mode === "signup" ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3.5 text-[13px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
         />
       </div>
 
-      <div className="flex justify-center overflow-hidden rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 py-2">
+      <div className="flex justify-center overflow-hidden rounded-xl border border-white/10 bg-[#0B0E14]/65 py-1.5">
         <Turnstile
           ref={turnstileRef}
           siteKey={siteKey}
@@ -274,21 +360,24 @@ export function AuthForm({
       </div>
 
       {errorMsg && (
-        <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[12px] text-red-300">
           {errorMsg}
         </p>
       )}
 
       <button
         type="submit"
-        disabled={loading}
-        className="mt-1 h-11 w-full rounded-full bg-[#F5F5F5] px-6 text-[12px] font-semibold uppercase tracking-[0.18em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50"
+        disabled={loading || googleLoading}
+        className="mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-6 text-[13px] font-semibold text-[#0A0A0A] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:bg-[#FFFFFF] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-60"
       >
-        {loading
-          ? "Vérification..."
-          : mode === "signup"
-            ? submitLabelSignUp
-            : submitLabelSignIn}
+        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+        <span>
+          {loading
+            ? "Vérification..."
+            : mode === "signup"
+              ? submitLabelSignUp
+              : submitLabelSignIn}
+        </span>
       </button>
     </form>
   );

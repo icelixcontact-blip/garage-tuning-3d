@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
 import { GoogleLogo } from "./GoogleLogo";
+import { AuthVisualPanel } from "./AuthVisualPanel";
 import {
   FLEET,
   FleetVehicle,
@@ -24,7 +25,7 @@ import {
   formatPrice,
   getPaintLabel,
 } from "@/lib/fleet";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { OAUTH_NEXT_STORAGE_KEY, isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export type MileageTierKey = "100" | "250" | "800" | "unlimited";
 
@@ -166,10 +167,8 @@ export function AgencyAccountScreen({
   onComplete,
   onClose,
 }: AgencyAccountScreenProps) {
-  const isGoogleUser = authInfo?.provider === "google";
-  const [subStep, setSubStep] = useState<1 | 2>(() =>
-    isGoogleUser && agencyName.trim().length > 0 ? 2 : 1
-  );
+  const [authMode, setAuthMode] = useState<"signup" | "signin">("signup");
+  const [subStep, setSubStep] = useState<1 | 2>(() => (authInfo ? 2 : 1));
   const [resolvedAuth, setResolvedAuth] = useState<AgencyAuthInfo | null>(
     authInfo
   );
@@ -179,24 +178,81 @@ export function AgencyAccountScreen({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const isGoogleUser =
+    resolvedAuth?.provider === "google" || authInfo?.provider === "google";
+
   useEffect(() => {
     if (authInfo) {
       setResolvedAuth(authInfo);
       if (authInfo.email && !email) {
         setEmail(authInfo.email);
       }
-      if (authInfo.provider === "google" && agencyName.trim().length > 0) {
-        setSubStep(2);
-      }
+      setSubStep(2);
     }
-  }, [authInfo, agencyName, email]);
+  }, [authInfo, email]);
+
+  // Si une session Supabase est déjà active à l'ouverture de l'étape auth, redirige ou saute l'étape compte
+  useEffect(() => {
+    if (!isSupabaseConfigured || authInfo) return;
+    let cancelled = false;
+
+    const checkActiveSession = async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (cancelled || !session?.user) return;
+
+        const user = session.user;
+        try {
+          const { data: agencyRow } = await supabase
+            .from("agencies")
+            .select("id")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (agencyRow?.id && !cancelled) {
+            window.location.replace("/dashboard");
+            return;
+          }
+        } catch {
+          // Continue vers l'étape suivante de l'onboarding
+        }
+
+        if (cancelled) return;
+        const provider =
+          user.app_metadata?.provider === "google" ? "google" : "email";
+        const metaName =
+          typeof user.user_metadata?.agency_name === "string"
+            ? user.user_metadata.agency_name
+            : "";
+        if (metaName && !agencyName.trim()) {
+          onChangeAgencyName(metaName);
+        }
+        setResolvedAuth({
+          userId: user.id,
+          email: user.email || "",
+          provider,
+        });
+        setEmail(user.email || "");
+        setSubStep(2);
+      } catch {
+        // Ignore
+      }
+    };
+
+    checkActiveSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [authInfo, agencyName, onChangeAgencyName]);
 
   const handleGoogleSignIn = async () => {
-    if (googleLoading) return;
+    if (googleLoading || loading) return;
     setErrorMsg(null);
     setGoogleLoading(true);
     try {
       if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(OAUTH_NEXT_STORAGE_KEY, "/onboarding");
         window.sessionStorage.setItem(OAUTH_RESUME_STORAGE_KEY, "1");
         window.sessionStorage.setItem(
           OAUTH_DRAFT_STORAGE_KEY,
@@ -253,19 +309,14 @@ export function AgencyAccountScreen({
 
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || googleLoading) return;
     setErrorMsg(null);
 
     const cleanName = agencyName.trim();
-    if (!cleanName) {
+    if (authMode === "signup" && !cleanName) {
       setErrorMsg(
-        "Veuillez indiquer le nom de votre entreprise (ex. Prestige Drive Paris)."
+        "Veuillez indiquer le nom de votre agence (ex. Prestige Drive Paris)."
       );
-      return;
-    }
-
-    if (isGoogleUser && authInfo) {
-      setResolvedAuth(authInfo);
-      setSubStep(2);
       return;
     }
 
@@ -290,6 +341,40 @@ export function AgencyAccountScreen({
         setResolvedAuth({
           userId: `agency_${Date.now()}`,
           email: email.trim(),
+          provider: "email",
+        });
+        setSubStep(2);
+        return;
+      }
+
+      if (authMode === "signin") {
+        const signInRes = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInRes.error || !signInRes.data.user) {
+          setErrorMsg(
+            signInRes.error?.message || "Email ou mot de passe incorrect."
+          );
+          return;
+        }
+        const user = signInRes.data.user;
+        try {
+          const { data: agencyRow } = await supabase
+            .from("agencies")
+            .select("id")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (agencyRow?.id) {
+            window.location.replace("/dashboard");
+            return;
+          }
+        } catch {
+          // Continue onboarding
+        }
+        setResolvedAuth({
+          userId: user.id,
+          email: user.email || email.trim(),
           provider: "email",
         });
         setSubStep(2);
@@ -352,6 +437,13 @@ export function AgencyAccountScreen({
     setErrorMsg(null);
 
     const cleanName = agencyName.trim();
+    if (!cleanName) {
+      setErrorMsg(
+        "Veuillez indiquer le nom de votre agence (ex. Prestige Drive Paris)."
+      );
+      return;
+    }
+
     const digits = whatsapp.replace(/[^\d]/g, "");
     if (digits.length < 6) {
       setErrorMsg(
@@ -386,6 +478,206 @@ export function AgencyAccountScreen({
   const displayAgencyName = getDisplayAgencyName(agencyName);
   const progressPercent = subStep === 1 ? 25 : 50;
 
+  if (subStep === 1) {
+    return (
+      <div
+        className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] grid min-h-screen overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A] lg:grid-cols-2`}
+      >
+        <StudioBackdrop />
+
+        <div className="fixed inset-x-0 top-0 z-50 h-[2px] bg-[#262626]">
+          <div
+            style={{ width: `${progressPercent}%` }}
+            className="h-full bg-[#F5F5F5] shadow-[0_0_10px_rgba(255,255,255,0.75)] transition-all duration-300 ease-out"
+          />
+        </div>
+
+        {/* Colonne gauche : auth épurée façon Lovable, sans grosse carte lourde */}
+        <main className="relative z-20 flex min-h-screen flex-col justify-between px-6 py-8">
+          <div className="mx-auto flex w-full max-w-[380px] items-center justify-between">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="inline-flex items-center gap-1.5 text-[12.5px] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:text-[#F5F5F5] active:scale-[0.98] cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 stroke-[1.6]" />
+              <span>Retour</span>
+            </button>
+            <span className="text-[11px] uppercase tracking-[0.2em] text-[#71717A]">
+              Étape 01 / 04
+            </span>
+          </div>
+
+          <div className="mx-auto my-auto w-full max-w-[380px] py-8">
+            <FleetLogo />
+
+            <div className="mb-6 mt-7">
+              <h1 className="text-[26px] font-medium tracking-[-0.02em] text-[#FFFFFF] sm:text-[28px]">
+                {authMode === "signup"
+                  ? "Créer votre compte"
+                  : "Se connecter"}
+              </h1>
+              <p className="mt-1.5 text-[13.5px] leading-[1.55] text-[#A3A3A3]">
+                {authMode === "signup"
+                  ? "Configurez votre showroom 3D et recevez vos réservations sur WhatsApp."
+                  : "Accédez à votre espace agence FleetStudio."}
+              </p>
+            </div>
+
+            <div className="mb-4 flex items-center rounded-xl border border-white/10 bg-[#0B0E14]/70 p-1 text-[12px] backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signup");
+                  setErrorMsg(null);
+                }}
+                className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+                  authMode === "signup"
+                    ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
+                    : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+                }`}
+              >
+                Inscription
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setErrorMsg(null);
+                }}
+                className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+                  authMode === "signin"
+                    ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
+                    : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+                }`}
+              >
+                Connexion
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={googleLoading || loading}
+              onClick={handleGoogleSignIn}
+              className="flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-[#0D1017]/85 px-4 text-[13.5px] font-medium text-white backdrop-blur-sm transition-all duration-200 ease-out hover:-translate-y-[1px] hover:border-white/35 hover:bg-[#151923] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-60"
+            >
+              {googleLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-white/90" />
+                  <span>Redirection vers Google...</span>
+                </>
+              ) : (
+                <>
+                  <GoogleLogo size={18} />
+                  <span>Continuer avec Google</span>
+                </>
+              )}
+            </button>
+
+            <div className="my-4 flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-[11px] text-[#71717A]">ou</span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <form onSubmit={handleStep1Submit} className="flex flex-col gap-3.5">
+              {authMode === "signup" && (
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="ob-agency-name"
+                    className="text-[12px] font-medium text-[#D4D4D8]"
+                  >
+                    Nom de l&apos;agence
+                  </label>
+                  <input
+                    id="ob-agency-name"
+                    type="text"
+                    required
+                    value={agencyName}
+                    onChange={(e) => onChangeAgencyName(e.target.value)}
+                    placeholder="Ex : Prestige Drive Paris"
+                    className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="ob-email"
+                  className="text-[12px] font-medium text-[#D4D4D8]"
+                >
+                  E-mail professionnel
+                </label>
+                <input
+                  id="ob-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="contact@prestige-drive.fr"
+                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="ob-password"
+                  className="text-[12px] font-medium text-[#D4D4D8]"
+                >
+                  Mot de passe
+                </label>
+                <input
+                  id="ob-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete={
+                    authMode === "signup" ? "new-password" : "current-password"
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="6 caractères minimum"
+                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                />
+              </div>
+
+              {errorMsg && (
+                <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-[12px] text-red-300">
+                  {errorMsg}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || googleLoading}
+                className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-6 text-[13px] font-semibold text-[#0A0A0A] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:bg-[#FFFFFF] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-60"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {loading
+                    ? "Vérification..."
+                    : authMode === "signup"
+                      ? "Créer mon compte"
+                      : "Se connecter"}
+                </span>
+                {!loading && <ArrowRight className="h-4 w-4" />}
+              </button>
+            </form>
+          </div>
+
+          <p className="mx-auto w-full max-w-[380px] text-center text-[11.5px] text-[#71717A] lg:text-left">
+            © FleetStudio · Showroom 3D pour agences de location
+          </p>
+        </main>
+
+        {/* Colonne droite : panneau visuel Porsche + 4 badges flottants */}
+        <AuthVisualPanel />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] flex flex-col overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A]`}
@@ -406,7 +698,7 @@ export function AgencyAccountScreen({
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="inline-flex items-center gap-2 text-[13px] tracking-[0.04em] text-[#A3A3A3] transition-colors duration-150 hover:text-[#F5F5F5]"
+              className="inline-flex items-center gap-2 text-[13px] tracking-[0.04em] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:text-[#F5F5F5] cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4 stroke-[1.5]" />
               <span>Retour</span>
@@ -416,10 +708,10 @@ export function AgencyAccountScreen({
           </div>
 
           <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-[#A3A3A3]">
-            <span>Étape 0{subStep} / 04</span>
+            <span>Étape 02 / 04</span>
             <span className="hidden text-[#262626] sm:inline">·</span>
             <span className="hidden font-medium text-[#F5F5F5] sm:inline">
-              {subStep === 1 ? "Compte & Entreprise" : "Coordonnées & Identité"}
+              Coordonnées &amp; Identité
             </span>
           </div>
         </div>
@@ -428,279 +720,177 @@ export function AgencyAccountScreen({
       <main className="relative z-20 mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-16 pt-16 sm:pt-20">
         <StudioLedBar />
 
-        {subStep === 1 ? (
-          <>
-            <div className="mb-8">
-              <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">
-                Étape 01 sur 04 · Compte &amp; Entreprise
-              </p>
-              <h1 className="mt-2 bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-[28px] font-normal tracking-[-0.01em] text-transparent sm:text-[34px]">
-                Votre agence
-              </h1>
-              <p className="mt-2 text-[14px] leading-[1.6] text-[#A3A3A3]">
-                {isGoogleUser
-                  ? "Votre compte Google est connecté. Indiquez le nom de votre entreprise pour continuer."
-                  : "Créez votre accès agence pour personnaliser votre showroom 3D et recevoir vos réservations sur WhatsApp."}
-              </p>
+        <div className="mb-8">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">
+            Étape 02 sur 04 · Coordonnées &amp; Identité
+          </p>
+          <h1 className="mt-2 bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-[28px] font-normal tracking-[-0.01em] text-transparent sm:text-[34px]">
+            Finalisez le profil de {displayAgencyName}
+          </h1>
+          <p className="mt-2 text-[14px] leading-[1.6] text-[#A3A3A3]">
+            Renseignez le WhatsApp sur lequel vous recevrez les réservations
+            et ajoutez votre logo si vous le souhaitez.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleStep2Submit}
+          className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
+        >
+          {isGoogleUser && (resolvedAuth?.email || authInfo?.email) && (
+            <div className="flex items-center justify-between rounded-[8px] border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-[12.5px] text-emerald-200">
+              <span>
+                Connecté avec Google · {resolvedAuth?.email || authInfo?.email}
+              </span>
+              <Check className="h-4 w-4 shrink-0 text-emerald-400" />
             </div>
+          )}
 
-            <div className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8">
-              {isGoogleUser && authInfo ? (
-                <div className="mb-6 flex items-center justify-between rounded-[8px] border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-[12.5px] text-emerald-200">
-                  <span>Connecté avec Google · {authInfo.email}</span>
-                  <Check className="h-4 w-4 shrink-0 text-emerald-400" />
-                </div>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    disabled={googleLoading || loading}
-                    onClick={handleGoogleSignIn}
-                    className="flex h-11 w-full items-center justify-center gap-3 rounded-[8px] border border-[#2F2F37] bg-[#0A0A0A]/90 px-4 text-[13.5px] font-medium text-white transition-colors hover:border-white/40 hover:bg-[#17171D] disabled:opacity-50"
-                  >
-                    {googleLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <GoogleLogo size={18} />
-                    )}
-                    <span>Continuer avec Google</span>
-                  </button>
-
-                  <div className="my-5 flex items-center gap-3">
-                    <div className="h-px flex-1 bg-[#26262A]" />
-                    <span className="text-[11px] uppercase tracking-[0.18em] text-[#71717A]">
-                      ou par email
-                    </span>
-                    <div className="h-px flex-1 bg-[#26262A]" />
-                  </div>
-                </>
-              )}
-
-              <form onSubmit={handleStep1Submit} className="flex flex-col gap-5">
-                <div className="flex flex-col gap-2">
-                  <label
-                    htmlFor="ob-agency-name"
-                    className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
-                  >
-                    Nom de l&apos;entreprise *
-                  </label>
-                  <input
-                    id="ob-agency-name"
-                    type="text"
-                    required
-                    value={agencyName}
-                    onChange={(e) => onChangeAgencyName(e.target.value)}
-                    placeholder="Ex : Prestige Drive Paris"
-                    className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
-                  />
-                </div>
-
-                {!isGoogleUser && (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <label
-                        htmlFor="ob-email"
-                        className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
-                      >
-                        Email *
-                      </label>
-                      <input
-                        id="ob-email"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="contact@prestige-drive.fr"
-                        className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <label
-                        htmlFor="ob-password"
-                        className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
-                      >
-                        Mot de passe *
-                      </label>
-                      <input
-                        id="ob-password"
-                        type="password"
-                        required
-                        minLength={6}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="6 caractères minimum"
-                        className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {errorMsg && (
-                  <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[12px] text-red-300">
-                    {errorMsg}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-8 text-[12px] font-semibold uppercase tracking-[0.2em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50"
-                >
-                  <span>{loading ? "Vérification..." : "Continuer"}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </form>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mb-8">
-              <p className="text-[11px] uppercase tracking-[0.28em] text-[#A3A3A3]">
-                Étape 02 sur 04 · Coordonnées &amp; Identité
-              </p>
-              <h1 className="mt-2 bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-[28px] font-normal tracking-[-0.01em] text-transparent sm:text-[34px]">
-                Finalisez le profil de {displayAgencyName}
-              </h1>
-              <p className="mt-2 text-[14px] leading-[1.6] text-[#A3A3A3]">
-                Renseignez le WhatsApp sur lequel vous recevrez les réservations
-                et ajoutez votre logo si vous le souhaitez.
-              </p>
-            </div>
-
-            <form
-              onSubmit={handleStep2Submit}
-              className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="ob-step2-agency-name"
+              className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
             >
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="ob-whatsapp"
-                  className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
-                >
-                  Numéro de téléphone / WhatsApp *
-                </label>
-                <div className="flex gap-2.5">
-                  <select
-                    aria-label="Indicatif pays"
-                    value={dialCode}
-                    onChange={(e) => onChangeDialCode(e.target.value)}
-                    className="h-11 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3 text-[13px] text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+              Nom de l&apos;agence *
+            </label>
+            <input
+              id="ob-step2-agency-name"
+              type="text"
+              required
+              value={agencyName}
+              onChange={(e) => onChangeAgencyName(e.target.value)}
+              placeholder="Ex : Prestige Drive Paris"
+              className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="ob-whatsapp"
+              className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]"
+            >
+              Numéro de téléphone / WhatsApp *
+            </label>
+            <div className="flex gap-2.5">
+              <select
+                aria-label="Indicatif pays"
+                value={dialCode}
+                onChange={(e) => onChangeDialCode(e.target.value)}
+                className="h-11 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3 text-[13px] text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+              >
+                {DIAL_CODES.map((d) => (
+                  <option
+                    key={d.code}
+                    value={d.code}
+                    className="bg-[#0A0A0A]"
                   >
-                    {DIAL_CODES.map((d) => (
-                      <option
-                        key={d.code}
-                        value={d.code}
-                        className="bg-[#0A0A0A]"
-                      >
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="relative flex-1">
-                    <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]/60" />
-                    <input
-                      id="ob-whatsapp"
-                      type="tel"
-                      required
-                      value={whatsapp}
-                      onChange={(e) => onChangeWhatsapp(e.target.value)}
-                      placeholder="6 12 34 56 78"
-                      className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
-                    />
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              <div className="relative flex-1">
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A3A3A3]/60" />
+                <input
+                  id="ob-whatsapp"
+                  type="tel"
+                  required
+                  value={whatsapp}
+                  onChange={(e) => onChangeWhatsapp(e.target.value)}
+                  placeholder="6 12 34 56 78"
+                  className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                />
+              </div>
+            </div>
+            <p className="text-[12px] text-[#A3A3A3]">
+              Les demandes de réservation du configurateur 3D arriveront
+              directement sur ce WhatsApp.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]">
+              Logo de l&apos;agence (optionnel)
+            </span>
+
+            {logoDataUrl ? (
+              <div className="flex items-center justify-between rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 p-3.5">
+                <div className="flex items-center gap-3.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoDataUrl}
+                    alt="Logo agence"
+                    className="h-11 w-11 rounded-[6px] border border-[#262626] bg-[#050507] object-contain p-1"
+                  />
+                  <div>
+                    <p className="text-[13px] font-medium text-[#FFFFFF]">
+                      Logo chargé
+                    </p>
+                    <p className="text-[11px] text-[#A3A3A3]">
+                      Affiché en haut de votre showroom 3D
+                    </p>
                   </div>
                 </div>
-                <p className="text-[12px] text-[#A3A3A3]">
-                  Les demandes de réservation du configurateur 3D arriveront
-                  directement sur ce WhatsApp.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <span className="text-[11px] uppercase tracking-[0.18em] text-[#A3A3A3]">
-                  Logo de l&apos;agence (optionnel)
-                </span>
-
-                {logoDataUrl ? (
-                  <div className="flex items-center justify-between rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 p-3.5">
-                    <div className="flex items-center gap-3.5">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={logoDataUrl}
-                        alt="Logo agence"
-                        className="h-11 w-11 rounded-[6px] border border-[#262626] bg-[#050507] object-contain p-1"
-                      />
-                      <div>
-                        <p className="text-[13px] font-medium text-[#FFFFFF]">
-                          Logo chargé
-                        </p>
-                        <p className="text-[11px] text-[#A3A3A3]">
-                          Affiché en haut de votre showroom 3D
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onChangeLogo(null)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#121212] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#F5F5F5]"
-                      aria-label="Supprimer le logo"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed border-[#262626] bg-[#0A0A0A]/80 px-4 py-6 text-center transition-colors hover:border-[#404040] hover:bg-[#121212]/70">
-                    <Upload className="h-5 w-5 text-[#A3A3A3]" />
-                    <span className="text-[13px] text-[#F5F5F5]">
-                      Cliquez pour importer votre logo (PNG, SVG, WebP)
-                    </span>
-                    <span className="text-[11px] text-[#A3A3A3]">
-                      Optionnel · Max 2 Mo
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/png,image/svg+xml,image/webp,image/*"
-                      onChange={handleLogoUpload}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-
-              {errorMsg && (
-                <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[12px] text-red-300">
-                  {errorMsg}
-                </p>
-              )}
-
-              <div className="mt-1 flex flex-col gap-3">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-8 text-[12px] font-semibold uppercase tracking-[0.2em] text-[#0A0A0A] transition-[transform,background-color] duration-150 hover:bg-[#FFFFFF] active:scale-[0.98] disabled:opacity-50"
-                >
-                  <span>
-                    {loading
-                      ? "Enregistrement..."
-                      : "Continuer vers ma flotte"}
-                  </span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-
                 <button
                   type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setSubStep(1);
-                  }}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 text-[12px] text-[#A3A3A3] transition-colors hover:text-[#F5F5F5]"
+                  onClick={() => onChangeLogo(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#121212] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:border-[#404040] hover:text-[#F5F5F5] active:scale-[0.98] cursor-pointer"
+                  aria-label="Supprimer le logo"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Modifier le nom ou le compte</span>
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-            </form>
-          </>
-        )}
+            ) : (
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[8px] border border-dashed border-[#262626] bg-[#0A0A0A]/80 px-4 py-6 text-center transition-colors hover:border-[#404040] hover:bg-[#121212]/70">
+                <Upload className="h-5 w-5 text-[#A3A3A3]" />
+                <span className="text-[13px] text-[#F5F5F5]">
+                  Cliquez pour importer votre logo (PNG, SVG, WebP)
+                </span>
+                <span className="text-[11px] text-[#A3A3A3]">
+                  Optionnel · Max 2 Mo
+                </span>
+                <input
+                  type="file"
+                  accept="image/png,image/svg+xml,image/webp,image/*"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
+          </div>
+
+          {errorMsg && (
+            <p className="rounded-[8px] border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[12px] text-red-300">
+              {errorMsg}
+            </p>
+          )}
+
+          <div className="mt-1 flex flex-col gap-3">
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#F5F5F5] px-8 text-[12px] font-semibold uppercase tracking-[0.2em] text-[#0A0A0A] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:bg-[#FFFFFF] active:scale-[0.98] cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+            >
+              <span>
+                {loading
+                  ? "Enregistrement..."
+                  : "Continuer vers ma flotte"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setSubStep(1);
+              }}
+              className="inline-flex h-9 items-center justify-center gap-1.5 text-[12px] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:text-[#F5F5F5] active:scale-[0.98] cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Modifier le compte</span>
+            </button>
+          </div>
+        </form>
       </main>
     </div>
   );
