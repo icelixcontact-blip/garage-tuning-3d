@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { FleetLogo } from "@/components/FleetLogo";
 import { FleetTab } from "@/components/dashboard/FleetTab";
-import { AgencyRecord, isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { isAdminEmail, isEntitledStatus } from "@/lib/admin";
+import { AgencyRecord, DEFAULT_ONBOARDING_FLEET, isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { VehicleRow, fetchAgencyVehicles } from "@/lib/vehicles-db";
 
 type Tab = "overview" | "fleet" | "planning" | "clients";
@@ -97,23 +98,79 @@ export default function DashboardPage() {
       setActivating(false);
     }
 
-    const { data: ag } = await supabase
-      .from("agencies")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    const adminEmail = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").trim().toLowerCase();
-    const isAdmin = Boolean(adminEmail) && (user.email || "").toLowerCase() === adminEmail;
-    const subStatus = (ag as AgencyRecord | null)?.subscription_status;
-    if (!isAdmin && subStatus !== "active" && subStatus !== "trialing") {
-      router.replace("/onboarding?step=3");
-      return;
+    let ag: AgencyRecord | null = null;
+    let serverAdmin = false;
+    let serverAllowed = false;
+
+    try {
+      const accessRes = await fetch("/api/dashboard/access", {
+        cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${sess.session?.access_token ?? ""}`,
+        },
+      });
+      if (accessRes.ok) {
+        const accessJson = await accessRes.json().catch(() => null);
+        if (accessJson) {
+          serverAdmin = Boolean(accessJson.isAdmin);
+          serverAllowed = Boolean(accessJson.allowed);
+          if (accessJson.agency) {
+            ag = accessJson.agency as AgencyRecord;
+          }
+        }
+      }
+    } catch {
+      // Fallback vers la requête Supabase directe ci-dessous
     }
+
     if (!ag) {
-      router.replace("/onboarding");
-      return;
+      const { data: rows, error: agError } = await supabase
+        .from("agencies")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (agError) {
+        console.warn("Erreur lecture agencies:", agError.message);
+      }
+      ag = (rows?.[0] as AgencyRecord | undefined) ?? null;
     }
-    const agencyRow = ag as AgencyRecord;
+
+    const isAdmin = isAdminEmail(user.email) || serverAdmin;
+    const subStatus = ag?.subscription_status;
+
+    if (!isAdmin) {
+      if (!ag) {
+        router.replace("/onboarding");
+        return;
+      }
+      if (!serverAllowed && !isEntitledStatus(subStatus)) {
+        router.replace("/onboarding?step=3");
+        return;
+      }
+    }
+
+    const agencyRow: AgencyRecord = ag
+      ? isAdmin
+        ? {
+            ...ag,
+            is_unlocked: true,
+            subscription_status: "active",
+            subscription_plan: "max",
+          }
+        : ag
+      : {
+          id: "00000000-0000-0000-0000-000000000001",
+          user_id: user.id,
+          name: "FleetStudio Admin",
+          slug: `fleetstudio-admin-${user.id.slice(0, 6)}`,
+          whatsapp_phone: "",
+          logo_url: null,
+          fleet: DEFAULT_ONBOARDING_FLEET,
+          is_unlocked: true,
+          subscription_status: "active",
+          subscription_plan: "max",
+        };
     setAgency(agencyRow);
 
     const { data: list, error } = await fetchAgencyVehicles(agencyRow.id);

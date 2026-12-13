@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { FleetLogo } from "@/components/FleetLogo";
 import { ShowroomPaywall } from "@/components/ShowroomPaywall";
+import { isAdminEmail } from "@/lib/admin";
 import { AuthForm, type AuthUserSession } from "@/components/AuthForm";
 import { FLEET, PAINT_SWATCHES, SHOWROOM_BG_IMAGE } from "@/lib/fleet";
 import {
@@ -179,15 +180,42 @@ function OnboardingContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user) {
-        setAuthUser({
-          id: data.user.id,
-          email: data.user.email || "",
+    let cancelled = false;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const user = data?.session?.user;
+      if (cancelled || !user) return;
+      setAuthUser({
+        id: user.id,
+        email: user.email || "",
+      });
+
+      const isStep3 = step === 3 || searchParams.get("step") === "3";
+      if (!isStep3) return;
+
+      if (isAdminEmail(user.email)) {
+        router.replace("/dashboard");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/dashboard/access", {
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${data.session?.access_token ?? ""}`,
+          },
         });
+        const access = await res.json().catch(() => null);
+        if (!cancelled && access?.allowed) {
+          router.replace("/dashboard");
+        }
+      } catch {
+        // Laisse l'utilisateur sur le paywall en cas d'erreur réseau
       }
     });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [router, searchParams, step]);
 
   const updateDraft = (updater: (prev: OnboardingDraft) => OnboardingDraft) => {
     setDraft((prev) => {
