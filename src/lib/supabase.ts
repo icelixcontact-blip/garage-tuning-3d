@@ -72,6 +72,10 @@ export interface AgencyRecord {
   fleet: AgencyFleetItem[];
   is_unlocked: boolean;
   stripe_session_id?: string | null;
+  subscription_status?: "inactive" | "active" | "trialing" | "past_due" | "canceled";
+  subscription_plan?: "starter" | "max" | null;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
   created_at?: string;
 }
 

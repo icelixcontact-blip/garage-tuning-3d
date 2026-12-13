@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -57,8 +57,14 @@ export default function DashboardPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [banner, setBanner] = useState(false);
 
   const load = useCallback(async () => {
+    {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get("payment") === "success" && p.get("session_id")) setActivating(true);
+    }
     if (!isSupabaseConfigured) {
       router.replace("/login");
       return;
@@ -69,11 +75,40 @@ export default function DashboardPage() {
       router.replace("/login");
       return;
     }
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("session_id");
+    if (params.get("payment") === "success" && sessionId) {
+      setActivating(true);
+      try {
+        const res = await fetch("/api/stripe/verify-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sess.session?.access_token ?? ""}`,
+          },
+          body: JSON.stringify({ session_id: sessionId }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (out?.active) setBanner(true);
+      } catch {
+        // le webhook prendra le relais
+      }
+      window.history.replaceState(null, "", "/dashboard");
+      setActivating(false);
+    }
+
     const { data: ag } = await supabase
       .from("agencies")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+    const adminEmail = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || "").trim().toLowerCase();
+    const isAdmin = Boolean(adminEmail) && (user.email || "").toLowerCase() === adminEmail;
+    const subStatus = (ag as AgencyRecord | null)?.subscription_status;
+    if (!isAdmin && subStatus !== "active" && subStatus !== "trialing") {
+      router.replace("/onboarding?step=3");
+      return;
+    }
     if (!ag) {
       router.replace("/onboarding");
       return;
@@ -147,6 +182,15 @@ export default function DashboardPage() {
     setDrawerOpen(true);
   };
 
+  if (activating) {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-[#050608]">
+        <Loader2 className="h-6 w-6 animate-spin text-white/60" />
+        <p className="text-[14px] text-white/70">Activation de votre espace FleetStudio...</p>
+      </div>
+    );
+  }
+
   if (loading || !agency) {
     return (
       <div className="flex h-dvh items-center justify-center bg-[#050608]">
@@ -204,6 +248,11 @@ export default function DashboardPage() {
 
       <main className="px-5 pb-28 pt-8 md:pl-[124px] md:pr-10 md:pb-12">
         <div className="mx-auto max-w-6xl">
+          {banner && (
+            <p className="mb-6 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
+              <Check className="h-3.5 w-3.5" /> Abonnement activé — ajoutez votre premier véhicule
+            </p>
+          )}
           {loadError && (
             <p className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
               {loadError}

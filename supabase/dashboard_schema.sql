@@ -135,3 +135,18 @@ create policy "clients_update_own" on public.clients for update to authenticated
 drop policy if exists "clients_delete_own" on public.clients;
 create policy "clients_delete_own" on public.clients for delete to authenticated
   using (exists (select 1 from public.agencies a where a.id = clients.agency_id and a.user_id = auth.uid()));
+
+-- 5. ABONNEMENT STRIPE ---------------------------------------------------------
+alter table public.agencies add column if not exists subscription_status text not null default 'inactive';
+alter table public.agencies add column if not exists subscription_plan text;
+alter table public.agencies add column if not exists stripe_customer_id text;
+alter table public.agencies add column if not exists stripe_subscription_id text;
+alter table public.agencies add column if not exists stripe_session_id text;
+alter table public.agencies drop constraint if exists agencies_subscription_status_check;
+alter table public.agencies add constraint agencies_subscription_status_check
+  check (subscription_status in ('inactive', 'active', 'trialing', 'past_due', 'canceled'));
+alter table public.agencies drop constraint if exists agencies_subscription_plan_check;
+alter table public.agencies add constraint agencies_subscription_plan_check
+  check (subscription_plan is null or subscription_plan in ('starter', 'max'));
+create index if not exists idx_agencies_stripe_sub on public.agencies (stripe_subscription_id);
+create index if not exists idx_agencies_stripe_customer on public.agencies (stripe_customer_id);

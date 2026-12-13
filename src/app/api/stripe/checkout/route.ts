@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/stripe-server";
 
 type PlanKey =
   | "starter_monthly"
@@ -96,8 +97,8 @@ export async function POST(request: Request) {
       !stripeSecret.includes("...") &&
       stripeSecret.length > 20;
 
-    const returnUrl = `${origin}/onboarding?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${origin}/onboarding?step=3`;
+    const returnUrl = `${origin}/dashboard?payment=success&session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${origin}/onboarding?step=3&payment=cancelled`;
 
     if (hasRealStripeKey) {
       const params = new URLSearchParams();
@@ -118,8 +119,23 @@ export async function POST(request: Request) {
       params.set("metadata[agency_name]", agencyName);
       params.set("metadata[whatsapp_phone]", whatsappPhone);
       params.set("metadata[plan]", plan);
+      params.set("subscription_data[metadata][plan]", plan);
       if (userId) {
+        params.set("client_reference_id", userId);
         params.set("metadata[user_id]", userId);
+        params.set("subscription_data[metadata][user_id]", userId);
+        const admin = getSupabaseAdmin();
+        if (admin) {
+          const { data: ag } = await admin
+            .from("agencies")
+            .select("id")
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (ag?.id) {
+            params.set("metadata[agency_id]", String(ag.id));
+            params.set("subscription_data[metadata][agency_id]", String(ag.id));
+          }
+        }
       }
 
       if (stripePriceId) {
