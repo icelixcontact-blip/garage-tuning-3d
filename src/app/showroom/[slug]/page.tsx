@@ -29,6 +29,7 @@ import {
   loadLocalAgency,
   supabase,
 } from "@/lib/supabase";
+import { fetchShowroomFleet } from "@/lib/vehicles-db";
 
 const StudioScene = dynamic(
   () => import("@/components/studio/StudioScene").then((m) => m.StudioScene),
@@ -65,6 +66,19 @@ export default function AgencyShowroomPage() {
   );
   const [sendingWa, setSendingWa] = useState(false);
   const [bookingFeedback, setBookingFeedback] = useState<string | null>(null);
+  const [dbFleet, setDbFleet] = useState<FleetVehicle[] | null>(null);
+
+  // Véhicules actifs (show_in_showroom = true) depuis `vehicles` ; fallback sur l'ancienne flotte si vide
+  useEffect(() => {
+    if (!agency?.id) return;
+    let cancelled = false;
+    fetchShowroomFleet(agency.id).then((f) => {
+      if (!cancelled) setDbFleet(f);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [agency?.id]);
 
   useEffect(() => {
     async function fetchAgency() {
@@ -99,6 +113,7 @@ export default function AgencyShowroomPage() {
   }, [slug]);
 
   const agencyFleet: FleetVehicle[] = useMemo(() => {
+    if (dbFleet && dbFleet.length > 0) return dbFleet;
     const cfg = agency?.fleet ?? DEFAULT_ONBOARDING_FLEET;
     const priceMap = new Map(
       cfg.filter((f) => f.enabled).map((f) => [f.id, f.pricePerDay])
@@ -116,7 +131,7 @@ export default function AgencyShowroomPage() {
       };
     });
     return list.length > 0 ? list : FLEET;
-  }, [agency]);
+  }, [agency, dbFleet]);
 
   const activeCar = agencyFleet[selectedCarIdx % agencyFleet.length] ?? FLEET[0];
 
