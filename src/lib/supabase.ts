@@ -12,16 +12,27 @@ export const isSupabaseConfigured = Boolean(
     !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("your-project")
 );
 
-export const supabase: SupabaseClient = createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY,
-  {
+const globalForSupabase = globalThis as unknown as {
+  __fleetstudioSupabase?: SupabaseClient;
+};
+
+function createBrowserSupabaseClient(): SupabaseClient {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
+      detectSessionInUrl: false,
+      ...(typeof window !== "undefined"
+        ? { storage: window.localStorage }
+        : {}),
     },
-  }
-);
+  });
+}
+
+export const supabase: SupabaseClient =
+  typeof window !== "undefined"
+    ? (globalForSupabase.__fleetstudioSupabase ??= createBrowserSupabaseClient())
+    : createBrowserSupabaseClient();
 
 export type BookingStatus = "requested" | "reserved" | "unavailable";
 

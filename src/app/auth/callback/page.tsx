@@ -60,49 +60,82 @@ export default function AuthCallbackPage() {
           data: { session },
         } = await supabase.auth.getSession();
 
-        // 2. Seulement si session est null ET qu'un ?code= est présent, échanger le code
-        if (!session && code) {
-          try {
-            const { data, error } =
-              await supabase.auth.exchangeCodeForSession(code);
-            if (error) {
-              // detectSessionInUrl a peut-être déjà échangé le code : on relit getSession()
+        // 2. Si aucune session active : traiter code (PKCE), hash tokens (implicit), ou afficher l'erreur immédiatement
+        if (!session) {
+          if (code) {
+            try {
+              const { data, error } =
+                await supabase.auth.exchangeCodeForSession(code);
+              if (error) {
+                const fallback = await supabase.auth.getSession();
+                session = fallback.data.session;
+                if (!session) {
+                  window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+                  setErrorMsg(
+                    error.message ||
+                      "Impossible d'échanger le code d'authentification Google."
+                  );
+                  return;
+                }
+              } else {
+                session = data.session;
+              }
+            } catch (exchangeErr) {
               const fallback = await supabase.auth.getSession();
               session = fallback.data.session;
               if (!session) {
+                window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
                 setErrorMsg(
-                  error.message ||
-                    "Impossible d'échanger le code d'authentification Google."
+                  exchangeErr instanceof Error
+                    ? exchangeErr.message
+                    : "Erreur lors de l'échange du code OAuth Google."
                 );
                 return;
               }
-            } else {
-              session = data.session;
             }
-          } catch (exchangeErr) {
-            const fallback = await supabase.auth.getSession();
-            session = fallback.data.session;
-            if (!session) {
-              setErrorMsg(
-                exchangeErr instanceof Error
-                  ? exchangeErr.message
-                  : "Erreur lors de l'échange du code OAuth Google."
-              );
-              return;
+          } else if (accessToken && refreshToken) {
+            try {
+              const { data, error } = await supabase.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+              });
+              if (error) {
+                const fallback = await supabase.auth.getSession();
+                session = fallback.data.session;
+                if (!session) {
+                  window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+                  setErrorMsg(
+                    error.message ||
+                      "Impossible d'initialiser la session Google."
+                  );
+                  return;
+                }
+              } else {
+                session = data.session;
+              }
+            } catch (setSessionErr) {
+              const fallback = await supabase.auth.getSession();
+              session = fallback.data.session;
+              if (!session) {
+                window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+                setErrorMsg(
+                  setSessionErr instanceof Error
+                    ? setSessionErr.message
+                    : "Erreur lors de l'initialisation de la session Google."
+                );
+                return;
+              }
             }
-          }
-        } else if (!session && accessToken && refreshToken) {
-          try {
-            const { data, error } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-            });
-            if (!error && data.session) {
-              session = data.session;
-            }
-          } catch {
-            const fallback = await supabase.auth.getSession();
-            session = fallback.data.session;
+          } else if (accessToken && !refreshToken) {
+            window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+            setErrorMsg(
+              "Jeton de rafraîchissement manquant dans l'URL de retour."
+            );
+            return;
+          } else {
+            window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+            setErrorMsg("Aucun code reçu dans l'URL de retour.");
+            return;
           }
         }
 

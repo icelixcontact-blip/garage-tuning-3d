@@ -179,7 +179,12 @@ export function FleetStudioApp() {
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
       const hash = window.location.hash || "";
-      if (sp.has("code") || hash.includes("access_token=")) {
+      if (
+        sp.has("code") ||
+        sp.has("error") ||
+        hash.includes("access_token=") ||
+        hash.includes("error=")
+      ) {
         window.location.replace(
           `/auth/callback${window.location.search}${window.location.hash}`
         );
