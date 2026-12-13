@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { Session } from "@supabase/supabase-js";
 import { GeistSans } from "geist/font/sans";
 import { Loader2, RotateCcw } from "lucide-react";
 import { FleetLogo } from "@/components/FleetLogo";
@@ -9,6 +10,7 @@ import { StudioAuthBackdrop } from "@/components/AuthVisualPanel";
 import { OAUTH_RESUME_STORAGE_KEY } from "@/components/AgencyOnboardingFlow";
 import {
   OAUTH_NEXT_STORAGE_KEY,
+  SUPABASE_HOST,
   isSupabaseConfigured,
   loadLocalAgency,
   supabase,
@@ -34,6 +36,10 @@ export default function AuthCallbackPage() {
         setRetryHref("/login?mode=signup");
       }
 
+      const supabaseHost = SUPABASE_HOST;
+      let session: Session | null = null;
+
+      // Bloc 1 : authentification (échange du code / setSession)
       try {
         const searchParams = new URLSearchParams(window.location.search);
         const hashRaw = window.location.hash.replace(/^#/, "");
@@ -55,83 +61,29 @@ export default function AuthCallbackPage() {
         const accessToken = hashParams.get("access_token");
         const refreshToken = hashParams.get("refresh_token");
 
-        // 1. Vérifier d'abord getSession()
-        let {
-          data: { session },
-        } = await supabase.auth.getSession();
+        session = (await supabase.auth.getSession()).data.session;
 
-        // 2. Si aucune session active : traiter code (PKCE), hash tokens (implicit), ou afficher l'erreur immédiatement
         if (!session) {
           if (code) {
-            try {
-              const { data, error } =
-                await supabase.auth.exchangeCodeForSession(code);
-              if (error) {
-                const fallback = await supabase.auth.getSession();
-                session = fallback.data.session;
-                if (!session) {
-                  window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-                  setErrorMsg(
-                    error.message ||
-                      "Impossible d'échanger le code d'authentification Google."
-                  );
-                  return;
-                }
-              } else {
-                session = data.session;
-              }
-            } catch (exchangeErr) {
-              const fallback = await supabase.auth.getSession();
-              session = fallback.data.session;
-              if (!session) {
-                window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-                setErrorMsg(
-                  exchangeErr instanceof Error
-                    ? exchangeErr.message
-                    : "Erreur lors de l'échange du code OAuth Google."
-                );
-                return;
-              }
+            const { data, error } =
+              await supabase.auth.exchangeCodeForSession(code);
+            if (error) {
+              session = (await supabase.auth.getSession()).data.session;
+              if (!session) throw error;
+            } else {
+              session = data.session;
             }
           } else if (accessToken && refreshToken) {
-            try {
-              const { data, error } = await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken,
-              });
-              if (error) {
-                const fallback = await supabase.auth.getSession();
-                session = fallback.data.session;
-                if (!session) {
-                  window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-                  setErrorMsg(
-                    error.message ||
-                      "Impossible d'initialiser la session Google."
-                  );
-                  return;
-                }
-              } else {
-                session = data.session;
-              }
-            } catch (setSessionErr) {
-              const fallback = await supabase.auth.getSession();
-              session = fallback.data.session;
-              if (!session) {
-                window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-                setErrorMsg(
-                  setSessionErr instanceof Error
-                    ? setSessionErr.message
-                    : "Erreur lors de l'initialisation de la session Google."
-                );
-                return;
-              }
+            const { data, error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+            if (error) {
+              session = (await supabase.auth.getSession()).data.session;
+              if (!session) throw error;
+            } else {
+              session = data.session;
             }
-          } else if (accessToken && !refreshToken) {
-            window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-            setErrorMsg(
-              "Jeton de rafraîchissement manquant dans l'URL de retour."
-            );
-            return;
           } else {
             window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
             setErrorMsg("Aucun code reçu dans l'URL de retour.");
@@ -139,63 +91,43 @@ export default function AuthCallbackPage() {
           }
         }
 
-        // 3. Sinon écouter onAuthStateChange (SIGNED_IN / INITIAL_SESSION) avec timeout de 4s
-        if (!session) {
-          session = await new Promise((resolve) => {
-            const timer = window.setTimeout(() => {
-              subscription.unsubscribe();
-              resolve(null);
-            }, 4000);
-
-            const {
-              data: { subscription },
-            } = supabase.auth.onAuthStateChange((event, nextSession) => {
-              if (
-                (event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
-                nextSession
-              ) {
-                window.clearTimeout(timer);
-                subscription.unsubscribe();
-                resolve(nextSession);
-              }
-            });
-          });
-        }
-
         if (!session?.user) {
           window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
           setErrorMsg(
-            "Session introuvable après l'authentification Google (délai dépassé). Veuillez réessayer."
+            "Session introuvable après l'authentification Google. Veuillez réessayer."
           );
           return;
         }
-
-        // 4. Lire et nettoyer fleetstudio_oauth_next
-        const oauthNext = window.sessionStorage.getItem(OAUTH_NEXT_STORAGE_KEY);
+      } catch (error) {
         window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+        const message =
+          error instanceof Error ? error.message : "Erreur inconnue";
+        setErrorMsg(`Étape auth : ${message} (hôte Supabase : ${supabaseHost})`);
+        return;
+      }
 
+      // Bloc 2 : vérification de l'agence — ne bloque jamais la connexion
+      const oauthNext = window.sessionStorage.getItem(OAUTH_NEXT_STORAGE_KEY);
+      window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
+      const fallbackTarget = oauthNext || "/onboarding";
+
+      try {
         const resumeInAppOnboarding =
           window.sessionStorage.getItem(OAUTH_RESUME_STORAGE_KEY) === "1";
 
-        let hasConfiguredAgency = false;
-        try {
-          const { data: agencyRow } = await supabase
-            .from("agencies")
-            .select("id")
-            .eq("user_id", session.user.id)
-            .maybeSingle();
-          if (agencyRow?.id) {
-            hasConfiguredAgency = true;
-          }
-        } catch {
-          // Fallback cache local ci-dessous
-        }
+        const { data: agencyRow, error: agencyError } = await supabase
+          .from("agencies")
+          .select("id")
+          .eq("user_id", session.user.id)
+          .maybeSingle();
+        if (agencyError) throw agencyError;
 
+        let hasConfiguredAgency = Boolean(agencyRow?.id);
         if (!hasConfiguredAgency) {
           const localAgency = loadLocalAgency();
-          if (localAgency && localAgency.user_id === session.user.id) {
-            hasConfiguredAgency = true;
-          }
+          hasConfiguredAgency = Boolean(
+            localAgency && localAgency.user_id === session.user.id
+          );
         }
 
         if (hasConfiguredAgency) {
@@ -203,25 +135,16 @@ export default function AuthCallbackPage() {
           window.location.replace("/dashboard");
           return;
         }
-
         if (resumeInAppOnboarding) {
           window.location.replace("/?oauth=resume");
           return;
         }
-
-        if (oauthNext === "/dashboard") {
-          window.location.replace("/onboarding");
-          return;
-        }
-
-        window.location.replace(oauthNext || "/onboarding");
-      } catch (err) {
-        window.sessionStorage.removeItem(OAUTH_NEXT_STORAGE_KEY);
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : "Erreur lors du retour d'authentification Google."
+        window.location.replace(
+          oauthNext === "/dashboard" ? "/onboarding" : fallbackTarget
         );
+      } catch (agencyErr) {
+        console.warn("Vérification agence échouée, redirection quand même", agencyErr);
+        window.location.replace(fallbackTarget);
       }
     };
 

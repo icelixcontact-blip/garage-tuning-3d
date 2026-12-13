@@ -1,15 +1,26 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-project.supabase.co";
-const SUPABASE_ANON_KEY =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key";
+const cleanEnv = (value: string | undefined): string =>
+  (value ?? "").trim().replace(/^["']|["']$/g, "").trim();
 
+const RAW_URL = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL).replace(/\/+$/, "");
+const RAW_KEY = cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
+const SUPABASE_URL = RAW_URL || "https://placeholder-project.supabase.co";
+const SUPABASE_ANON_KEY = RAW_KEY || "placeholder-anon-key";
+
+export const SUPABASE_HOST: string = (() => {
+  try {
+    return new URL(SUPABASE_URL).host;
+  } catch {
+    return "URL invalide";
+  }
+})();
 export const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-    !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder-project") &&
-    !process.env.NEXT_PUBLIC_SUPABASE_URL.includes("your-project")
+  RAW_URL &&
+    RAW_KEY &&
+    !RAW_URL.includes("placeholder-project") &&
+    !RAW_URL.includes("your-project")
 );
 
 const globalForSupabase = globalThis as unknown as {
