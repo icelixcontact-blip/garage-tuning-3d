@@ -1,4 +1,4 @@
-﻿-- ============================================================================
+-- ============================================================================
 -- FleetStudio - Dashboard client : vehicles, clients, bookings (idempotent)
 -- A executer dans Supabase > SQL Editor (apres supabase/schema.sql).
 -- ============================================================================
@@ -23,6 +23,22 @@ create table if not exists public.vehicles (
   show_in_showroom boolean not null default true,
   created_at timestamptz not null default now()
 );
+-- Securite : si une ancienne table vehicles existait deja, on ajoute les colonnes manquantes
+alter table public.vehicles add column if not exists agency_id uuid references public.agencies(id) on delete cascade;
+alter table public.vehicles add column if not exists name text not null default '';
+alter table public.vehicles add column if not exists brand text not null default '';
+alter table public.vehicles add column if not exists model_3d_key text;
+alter table public.vehicles add column if not exists default_color text not null default 'black';
+alter table public.vehicles add column if not exists photo_url text;
+alter table public.vehicles add column if not exists license_plate text not null default '';
+alter table public.vehicles add column if not exists daily_price numeric not null default 0;
+alter table public.vehicles add column if not exists deposit_amount numeric not null default 0;
+alter table public.vehicles add column if not exists included_km_per_day integer not null default 100;
+alter table public.vehicles add column if not exists extra_km_price numeric not null default 0;
+alter table public.vehicles add column if not exists status text not null default 'available';
+alter table public.vehicles add column if not exists show_in_showroom boolean not null default true;
+alter table public.vehicles add column if not exists created_at timestamptz not null default now();
+
 create index if not exists idx_vehicles_agency on public.vehicles (agency_id);
 
 -- 2. CLIENTS ------------------------------------------------------------------
@@ -35,6 +51,14 @@ create table if not exists public.clients (
   notes text not null default '',
   created_at timestamptz not null default now()
 );
+-- Securite : si une ancienne table clients existait deja, on ajoute les colonnes manquantes
+alter table public.clients add column if not exists agency_id uuid references public.agencies(id) on delete cascade;
+alter table public.clients add column if not exists full_name text not null default '';
+alter table public.clients add column if not exists phone_whatsapp text not null default '';
+alter table public.clients add column if not exists email text not null default '';
+alter table public.clients add column if not exists notes text not null default '';
+alter table public.clients add column if not exists created_at timestamptz not null default now();
+
 create index if not exists idx_clients_agency on public.clients (agency_id);
 
 -- 3. BOOKINGS -----------------------------------------------------------------
