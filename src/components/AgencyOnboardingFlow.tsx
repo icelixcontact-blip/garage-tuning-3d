@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { FleetLogo } from "./FleetLogo";
+import { GoogleLogo } from "./GoogleLogo";
 import {
   FLEET,
   FleetVehicle,
@@ -213,7 +214,7 @@ export function AgencyAccountScreen({
 
       const redirectTo =
         typeof window !== "undefined"
-          ? `${window.location.origin}${window.location.pathname}`
+          ? `${window.location.origin}/auth/callback`
           : undefined;
 
       const { error } = await supabase.auth.signInWithOAuth({
@@ -460,16 +461,7 @@ export function AgencyAccountScreen({
                     {googleLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <svg
-                        className="h-4 w-4"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fill="#EA4335"
-                          d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12S6.6 21.8 12 21.8c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z"
-                        />
-                      </svg>
+                      <GoogleLogo size={18} />
                     )}
                     <span>Continuer avec Google</span>
                   </button>

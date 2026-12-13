@@ -2,6 +2,8 @@
 
 import React, { useRef, useState } from "react";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import { Loader2 } from "lucide-react";
+import { GoogleLogo } from "./GoogleLogo";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export interface AuthUserSession {
@@ -29,11 +31,47 @@ export function AuthForm({
   const [password, setPassword] = useState("");
   const [captchaToken, setCaptchaToken] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileInstance | null>(null);
 
   const siteKey =
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
+
+  async function handleGoogleSignIn() {
+    if (googleLoading || loading) return;
+    setErrorMsg(null);
+    setGoogleLoading(true);
+    try {
+      if (!isSupabaseConfigured) {
+        setErrorMsg(
+          "Google OAuth nécessite Supabase configuré (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY et provider Google actif)."
+        );
+        setGoogleLoading(false);
+        return;
+      }
+
+      const redirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+
+      if (error) {
+        setErrorMsg(
+          error.message || "Impossible de lancer la connexion Google."
+        );
+        setGoogleLoading(false);
+      }
+    } catch {
+      setErrorMsg("Erreur réseau lors de la connexion avec Google.");
+      setGoogleLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,6 +203,28 @@ export function AuthForm({
         >
           Connexion
         </button>
+      </div>
+
+      <button
+        type="button"
+        disabled={googleLoading || loading}
+        onClick={handleGoogleSignIn}
+        className="flex h-11 w-full items-center justify-center gap-3 rounded-[8px] border border-[#2F2F37] bg-[#0A0A0A]/90 px-4 text-[13.5px] font-medium text-white transition-colors hover:border-white/40 hover:bg-[#17171D] disabled:opacity-50"
+      >
+        {googleLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <GoogleLogo size={18} />
+        )}
+        <span>Continuer avec Google</span>
+      </button>
+
+      <div className="my-0.5 flex items-center gap-3">
+        <div className="h-px flex-1 bg-[#26262A]" />
+        <span className="text-[11px] uppercase tracking-[0.18em] text-[#71717A]">
+          ou par email
+        </span>
+        <div className="h-px flex-1 bg-[#26262A]" />
       </div>
 
       <div className="flex flex-col gap-1.5">

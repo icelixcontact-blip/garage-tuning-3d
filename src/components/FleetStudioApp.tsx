@@ -176,6 +176,17 @@ export function FleetStudioApp() {
   const t = COPY[locale];
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const hash = window.location.hash || "";
+      if (sp.has("code") || hash.includes("access_token=")) {
+        window.location.replace(
+          `/auth/callback${window.location.search}${window.location.hash}`
+        );
+        return;
+      }
+    }
+
     const draft = loadOnboardingDraft();
     if (draft.agencyName) {
       setAgencyNameInput(draft.agencyName);
@@ -249,6 +260,9 @@ export function FleetStudioApp() {
         setPrewarmStudio(true);
         setView("studio");
         setAgencyFlow("account");
+        if (window.location.search.includes("oauth=resume")) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
       }
     };
 

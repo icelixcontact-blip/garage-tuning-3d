@@ -6,6 +6,7 @@ import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
 import { FleetLogo } from "./FleetLogo";
 import { COPY, Locale } from "@/lib/i18n";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 const HeroCanvas3D = dynamic(
   () => import("./HeroCanvas3D").then((m) => m.HeroCanvas3D),
@@ -28,6 +29,43 @@ export function LandingNavbar({
   onChangeLocale,
   onScrollToTop,
 }: LandingNavbarProps) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        setIsAuthenticated(Boolean(data.session?.user));
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setIsAuthenticated(Boolean(session?.user));
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await supabase.auth.signOut();
+      setIsAuthenticated(false);
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <header className={`${GeistSans.className} fixed inset-x-0 top-0 z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm`}>
@@ -75,20 +113,42 @@ export function LandingNavbar({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2">
-            <Link
-              href="/login"
-              className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:px-3.5 sm:text-[13px]"
-            >
-              <span className="sm:hidden">{locale === "fr" ? "Connexion" : "Log in"}</span>
-              <span className="hidden sm:inline">{locale === "fr" ? "Se connecter" : "Log in"}</span>
-            </Link>
-            <Link
-              href="/login?mode=signup"
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
-            >
-              <span className="sm:hidden">{locale === "fr" ? "S'inscrire" : "Sign up"}</span>
-              <span className="hidden sm:inline">{locale === "fr" ? "Créer un compte" : "Create account"}</span>
-            </Link>
+            {isAuthenticated ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
+                >
+                  <span className="sm:hidden">{locale === "fr" ? "Espace" : "Dashboard"}</span>
+                  <span className="hidden sm:inline">{locale === "fr" ? "Tableau de bord" : "Dashboard"}</span>
+                </Link>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                  className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 disabled:opacity-50 sm:px-3.5 sm:text-[13px]"
+                >
+                  {locale === "fr" ? "Déconnexion" : "Sign out"}
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:px-3.5 sm:text-[13px]"
+                >
+                  <span className="sm:hidden">{locale === "fr" ? "Connexion" : "Log in"}</span>
+                  <span className="hidden sm:inline">{locale === "fr" ? "Se connecter" : "Log in"}</span>
+                </Link>
+                <Link
+                  href="/login?mode=signup"
+                  className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
+                >
+                  <span className="sm:hidden">{locale === "fr" ? "S'inscrire" : "Sign up"}</span>
+                  <span className="hidden sm:inline">{locale === "fr" ? "Créer un compte" : "Create account"}</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>
