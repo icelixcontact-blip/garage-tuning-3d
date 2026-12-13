@@ -32,15 +32,23 @@ export function StudioAuthBackdrop() {
 }
 
 export function AuthVisualPanel() {
+  const maskStyle: React.CSSProperties = {
+    maskImage:
+      "radial-gradient(ellipse 70% 64% at 50% 50%, #000000 44%, rgba(0, 0, 0, 0.75) 68%, rgba(0, 0, 0, 0.2) 86%, transparent 98%)",
+    WebkitMaskImage:
+      "radial-gradient(ellipse 70% 64% at 50% 50%, #000000 44%, rgba(0, 0, 0, 0.75) 68%, rgba(0, 0, 0, 0.2) 86%, transparent 98%)",
+  };
+
   return (
-    <div className="relative z-10 hidden min-h-dvh p-4 lg:flex lg:p-6">
-      <div className="relative h-full w-full overflow-hidden rounded-3xl border border-white/10 bg-[#07090D] shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
+    <div className="relative z-10 hidden min-h-dvh bg-transparent lg:flex">
+      <div className="relative h-full w-full overflow-hidden bg-transparent">
         <Image
           src="/images/auth-porsche-navy.jpg"
           alt="Porsche 911 Turbo S — FleetStudio Showroom"
           fill
           priority
           sizes="(min-width: 1024px) 50vw, 100vw"
+          style={maskStyle}
           className="object-cover object-center select-none"
         />
 

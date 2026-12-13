@@ -481,7 +481,7 @@ export function AgencyAccountScreen({
   if (subStep === 1) {
     return (
       <div
-        className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] grid min-h-screen overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A] lg:grid-cols-2`}
+        className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] grid min-h-screen w-full overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A] lg:grid-cols-2`}
       >
         <StudioBackdrop />
 
@@ -493,7 +493,7 @@ export function AgencyAccountScreen({
         </div>
 
         {/* Colonne gauche : auth épurée façon Lovable, sans grosse carte lourde */}
-        <main className="relative z-20 flex min-h-screen flex-col justify-between px-6 py-8">
+        <main className="relative z-20 flex min-h-screen flex-col justify-between bg-transparent px-6 py-8">
           <div className="mx-auto flex w-full max-w-[380px] items-center justify-between">
             <button
               type="button"
