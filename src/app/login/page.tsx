@@ -82,12 +82,12 @@ function LoginPageInner() {
 
   return (
     <div
-      className={`${GeistSans.className} relative grid min-h-screen w-full bg-[#020305] text-[#F5F5F5] lg:grid-cols-2`}
+      className={`${GeistSans.className} relative grid min-h-screen w-full overflow-x-hidden bg-[#020305] text-[#F5F5F5] lg:grid-cols-2`}
     >
       <StudioAuthBackdrop />
 
       {/* Colonne gauche : auth épurée façon Lovable, sans grosse carte lourde */}
-      <main className="relative z-20 flex min-h-screen flex-col justify-between bg-transparent px-6 py-8">
+      <main className="relative z-20 flex min-h-screen flex-col justify-between bg-transparent px-4 py-6 sm:px-6 sm:py-8">
         <div className="mx-auto flex w-full max-w-[380px] items-center justify-between">
           <Link
             href="/"

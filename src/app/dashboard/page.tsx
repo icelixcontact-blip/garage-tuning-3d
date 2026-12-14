@@ -264,7 +264,7 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#050608] text-white">
+    <div className="min-h-dvh overflow-x-hidden bg-[#050608] text-white">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[84px] flex-col items-center border-r border-white/10 py-6 md:flex">
         <Link href="/" aria-label="Accueil">
           <FleetLogo className="[&>span]:hidden [&>div]:hidden" />
@@ -287,23 +287,26 @@ export default function DashboardPage() {
         </nav>
       </aside>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#050608]/95 backdrop-blur-md md:hidden">
+      <nav
+        aria-label="Navigation principale"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#050608]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      >
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`flex flex-col items-center gap-1 py-3 text-[10px] ${
-              tab === id ? "text-white" : "text-white/45"
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors ${
+              tab === id ? "text-white" : "text-white/45 hover:text-white/75"
             }`}
           >
-            <Icon className="h-[18px] w-[18px]" />
-            {label.replace("Vue d'ensemble", "Aperçu")}
+            <Icon className="h-5 w-5" />
+            <span>{label.replace("Vue d'ensemble", "Accueil")}</span>
           </button>
         ))}
       </nav>
 
-      <main className="px-5 pb-28 pt-8 md:pl-[124px] md:pr-10 md:pb-12">
+      <main className="px-4 pb-24 pt-6 md:pl-[124px] md:pr-10 md:pb-12 md:pt-8">
         <div className="mx-auto max-w-6xl">
           {banner && (
             <p className="mb-6 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200">
@@ -318,49 +321,49 @@ export default function DashboardPage() {
 
           {tab === "overview" && (
             <div>
-              <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-                <div>
+              <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">Agence</p>
-                  <h1 className="text-[22px] font-normal">{agency.name}</h1>
+                  <h1 className="truncate text-[22px] font-normal sm:text-[24px]">{agency.name}</h1>
                 </div>
                 <button
                   type="button"
                   onClick={addVehicle}
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[12px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98]"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-5 text-[13px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] sm:h-10 sm:w-auto sm:text-[12px]"
                 >
                   <Plus className="h-4 w-4" /> Ajouter un véhicule
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 {kpis.map((k) => (
-                  <div key={k.label} className="rounded-2xl border border-white/10 bg-[#07090C] p-5">
-                    <p className="text-[11px] uppercase tracking-[0.14em] text-[#8A8A8E]">{k.label}</p>
-                    <p className="mt-3 text-[26px] font-normal tabular-nums">{k.value}</p>
+                  <div key={k.label} className="rounded-2xl border border-white/10 bg-[#07090C] p-4 sm:p-5">
+                    <p className="text-[10px] uppercase leading-snug tracking-[0.12em] text-[#8A8A8E] sm:text-[11px] sm:tracking-[0.14em]">{k.label}</p>
+                    <p className="mt-2.5 text-[22px] font-normal tabular-nums sm:mt-3 sm:text-[26px]">{k.value}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#07090C] p-5">
-                <div className="min-w-0">
-                  <p className="text-[13px] text-white">Votre showroom public</p>
-                  <p className="mt-0.5 truncate text-[12px] text-[#8A8A8E]">{showroomUrl}</p>
+              <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-white/10 bg-[#07090C] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="min-w-0 w-full sm:flex-1">
+                  <p className="text-[13px] font-medium text-white sm:font-normal">Votre showroom public</p>
+                  <p className="mt-1 truncate text-[12px] text-[#8A8A8E] sm:mt-0.5">{showroomUrl}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0">
                   <Link
                     href={`/showroom/${agency.slug}`}
                     target="_blank"
-                    className="inline-flex h-9 items-center rounded-full border border-white/15 px-4 text-[12px] text-white/80 hover:border-white/40"
+                    className="inline-flex h-11 items-center justify-center rounded-full border border-white/15 px-4 text-[13px] text-white/85 hover:border-white/40 sm:h-9 sm:text-[12px]"
                   >
                     Ouvrir
                   </Link>
                   <button
                     type="button"
                     onClick={copyLink}
-                    className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-[12px] font-semibold text-[#050608] hover:bg-white/90"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-[#050608] hover:bg-white/90 sm:h-9 sm:text-[12px]"
                   >
-                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "Copié" : "Copier le lien"}
+                    {copied ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
+                    <span className="truncate">{copied ? "Copié" : "Copier le lien"}</span>
                   </button>
                 </div>
               </div>

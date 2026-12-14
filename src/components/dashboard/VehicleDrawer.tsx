@@ -14,7 +14,7 @@ import {
 type Kind = "catalog" | "photo";
 
 const inputCls =
-  "h-10 w-full rounded-lg border border-white/12 bg-[#0A0C10] px-3 text-[13px] text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none";
+  "h-11 w-full rounded-lg border border-white/12 bg-[#0A0C10] px-3 text-base text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none sm:h-10 sm:text-[13px]";
 const labelCls = "mb-1.5 block text-[11px] uppercase tracking-[0.14em] text-[#8A8A8E]";
 
 export function VehicleDrawer({
@@ -140,20 +140,25 @@ export function VehicleDrawer({
       />
       <form
         onSubmit={submit}
-        className={`absolute right-0 top-0 flex h-full w-full max-w-[440px] flex-col border-l border-white/10 bg-[#050608] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`absolute right-0 top-0 flex h-dvh w-full flex-col border-l-0 border-white/10 bg-[#050608] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] sm:max-w-[440px] sm:border-l ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-6">
-          <h2 className="text-[15px] font-medium text-white">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 sm:px-6">
+          <h2 className="text-[16px] font-medium text-white sm:text-[15px]">
             {vehicle ? "Modifier le véhicule" : "Ajouter un véhicule"}
           </h2>
-          <button type="button" onClick={onClose} className="text-white/60 hover:text-white">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-white/60 hover:text-white sm:mr-0 sm:h-9 sm:w-9"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-6">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6">
           <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 p-1">
             {(
               [
@@ -165,7 +170,7 @@ export function VehicleDrawer({
                 key={k}
                 type="button"
                 onClick={() => setKind(k)}
-                className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg text-[12px] transition-colors ${
+                className={`inline-flex h-11 items-center justify-center gap-2 rounded-lg text-[13px] transition-colors sm:h-9 sm:text-[12px] ${
                   kind === k ? "bg-white font-semibold text-[#050608]" : "text-white/65 hover:text-white"
                 }`}
               >
@@ -205,7 +210,7 @@ export function VehicleDrawer({
                       onClick={() => setColor(s.id)}
                       style={{ backgroundColor: s.hex }}
                       aria-label={s.id}
-                      className={`h-7 w-7 rounded-full transition-transform ${
+                      className={`h-9 w-9 rounded-full transition-transform sm:h-7 sm:w-7 ${
                         color === s.id
                           ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#050608]"
                           : "ring-1 ring-white/20 opacity-80 hover:opacity-100"
@@ -300,11 +305,11 @@ export function VehicleDrawer({
           )}
         </div>
 
-        <div className="shrink-0 border-t border-white/10 p-4">
+        <div className="shrink-0 border-t border-white/10 bg-[#050608] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white text-[13px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[14px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] disabled:opacity-50 sm:h-11 sm:text-[13px]"
           >
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {vehicle ? "Enregistrer" : "Ajouter à la flotte"}

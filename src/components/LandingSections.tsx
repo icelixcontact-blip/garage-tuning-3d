@@ -69,7 +69,7 @@ export function LandingNavbar({
 
   return (
     <header className={`${GeistSans.className} fixed inset-x-0 top-0 z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm`}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 sm:px-10">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-10">
         <button
           type="button"
           onClick={onScrollToTop}
@@ -79,7 +79,7 @@ export function LandingNavbar({
           <FleetLogo />
         </button>
 
-        <div className="flex items-center gap-2 sm:gap-5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-5">
           <div
             role="group"
             aria-label="Language"
@@ -117,7 +117,7 @@ export function LandingNavbar({
               <>
                 <Link
                   href="/dashboard"
-                  className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
+                  className="inline-flex h-11 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:h-9 sm:px-4 sm:text-[13px]"
                 >
                   <span className="sm:hidden">{locale === "fr" ? "Espace" : "Dashboard"}</span>
                   <span className="hidden sm:inline">{locale === "fr" ? "Tableau de bord" : "Dashboard"}</span>
@@ -126,23 +126,24 @@ export function LandingNavbar({
                   type="button"
                   disabled={signingOut}
                   onClick={handleSignOut}
-                  className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 disabled:opacity-50 sm:px-3.5 sm:text-[13px]"
+                  className="inline-flex h-11 items-center rounded-full px-2 text-[12px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 disabled:opacity-50 sm:h-9 sm:px-3.5 sm:text-[13px]"
                 >
-                  {locale === "fr" ? "Déconnexion" : "Sign out"}
+                  <span className="sm:hidden">{locale === "fr" ? "Quitter" : "Out"}</span>
+                  <span className="hidden sm:inline">{locale === "fr" ? "Déconnexion" : "Sign out"}</span>
                 </button>
               </>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="inline-flex h-9 items-center rounded-full px-2.5 text-[12.5px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:px-3.5 sm:text-[13px]"
+                  className="inline-flex h-11 items-center rounded-full px-2 text-[12px] font-medium text-[#A3A3A3] transition-colors duration-150 hover:text-[#FFFFFF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:h-9 sm:px-3.5 sm:text-[13px]"
                 >
                   <span className="sm:hidden">{locale === "fr" ? "Connexion" : "Log in"}</span>
                   <span className="hidden sm:inline">{locale === "fr" ? "Se connecter" : "Log in"}</span>
                 </Link>
                 <Link
                   href="/login?mode=signup"
-                  className="inline-flex h-9 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-4 sm:text-[13px]"
+                  className="inline-flex h-11 items-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-[12px] font-semibold text-[#050507] transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:h-9 sm:px-4 sm:text-[13px]"
                 >
                   <span className="sm:hidden">{locale === "fr" ? "S'inscrire" : "Sign up"}</span>
                   <span className="hidden sm:inline">{locale === "fr" ? "Créer un compte" : "Create account"}</span>
@@ -547,7 +548,7 @@ export function LandingHero({
         <div
           ref={step1Ref}
           style={{ opacity: 1, pointerEvents: "auto" }}
-          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
+          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-4 pb-8 pt-24 sm:px-10 sm:pb-10 sm:pt-28"
         >
           <div className="relative my-auto max-w-[360px] pb-24 sm:max-w-[470px] sm:pb-16">
             {/* Voile sombre : garde titre / sous-titre / CTA lisibles par-dessus le grand FLEETSTUDIO */}
@@ -559,7 +560,7 @@ export function LandingHero({
                   "radial-gradient(ellipse 62% 58% at 42% 48%, rgba(2,3,5,0.72) 0%, rgba(2,3,5,0.42) 52%, transparent 78%)",
               }}
             />
-            <h1 className="font-[family-name:var(--font-display)] [filter:drop-shadow(0_2px_16px_rgba(0,0,0,0.85))] pt-[0.04em] text-[46px] font-normal uppercase leading-[0.92] tracking-[0.02em] sm:text-[64px] md:text-[74px]">
+            <h1 className="font-[family-name:var(--font-display)] [filter:drop-shadow(0_2px_16px_rgba(0,0,0,0.85))] pt-[0.04em] text-[42px] font-normal uppercase leading-[0.92] tracking-[0.02em] sm:text-[64px] md:text-[74px]">
               <span className="block text-[#FFFFFF]">SHOWROOM</span>
               <span className="block bg-gradient-to-b from-[#F5F5F5] via-[#C8CCD4] to-[#7B808A] bg-clip-text text-transparent">
                 3D
@@ -572,7 +573,7 @@ export function LandingHero({
               <button
                 type="button"
                 onClick={onStartOnboarding}
-                className="h-14 whitespace-nowrap rounded-full bg-[#FFFFFF] px-8 text-[16px] font-bold tracking-[-0.005em] text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.38),0_0_90px_rgba(190,215,255,0.22)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.5),0_0_110px_rgba(190,215,255,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:px-11 sm:text-[18px]"
+                className="inline-flex h-14 w-full items-center justify-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-6 text-[15px] font-bold tracking-[-0.005em] text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.38),0_0_90px_rgba(190,215,255,0.22)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.5),0_0_110px_rgba(190,215,255,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:w-auto sm:px-11 sm:text-[18px]"
               >
                 {locale === "fr" ? "Tester pour votre agence →" : "Try it for your agency →"}
               </button>
@@ -594,22 +595,34 @@ export function LandingHero({
         <div
           ref={step2Ref}
           style={{ opacity: 0, pointerEvents: "none" }}
-          className="absolute inset-0 z-20 mx-auto flex max-w-6xl items-center px-6 pt-16 sm:px-10"
+          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-end px-4 pb-10 pt-20 sm:flex-row sm:items-center sm:justify-start sm:px-10 sm:pb-0 sm:pt-16"
         >
-          <div className="max-w-sm">
-            <h2 className="font-[family-name:var(--font-display)] bg-gradient-to-b from-white via-white to-neutral-400 bg-clip-text pt-[0.06em] text-[36px] font-normal uppercase leading-[0.9] tracking-[0.02em] text-transparent sm:text-[52px] md:text-[60px]">
+          <div className="w-full max-w-sm">
+            <h2 className="font-[family-name:var(--font-display)] bg-gradient-to-b from-white via-white to-neutral-400 bg-clip-text pt-[0.06em] text-[34px] font-normal uppercase leading-[0.92] tracking-[0.02em] text-transparent sm:text-[52px] md:text-[60px]">
               PENSÉ POUR CONVERTIR
             </h2>
-            <p className="mt-4 text-[15px] leading-[1.6] text-[#A3A3A3] sm:text-[16px]">
+            <p className="mt-3 text-[14px] leading-[1.55] text-[#A3A3A3] sm:mt-4 sm:text-[16px] sm:leading-[1.6]">
               Une expérience client fluide et immersive qui transforme chaque visite en demande de réservation qualifiée.
             </p>
+
+            {/* Mobile: grille propre 2x2 sans chevauchement */}
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:hidden">
+              {STEP2_BADGES.map((badge) => (
+                <div
+                  key={badge.label}
+                  className="rounded-xl border border-[#262626] bg-[#121212]/85 px-3 py-2 text-center text-[11.5px] font-normal leading-tight text-[#F5F5F5] backdrop-blur-md"
+                >
+                  {badge.label}
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* 4 badges sombres épurés autour de la voiture */}
+          {/* Desktop: 4 badges sombres épurés autour de la voiture */}
           {STEP2_BADGES.map((badge) => (
             <div
               key={badge.label}
-              className={`absolute ${badge.posClass} rounded-full border border-[#262626] bg-[#121212]/80 px-4 py-2 text-[12px] font-normal tracking-[0.04em] text-[#F5F5F5] backdrop-blur-md sm:text-[13px]`}
+              className={`hidden sm:block absolute ${badge.posClass} rounded-full border border-[#262626] bg-[#121212]/80 px-4 py-2 text-[12px] font-normal tracking-[0.04em] text-[#F5F5F5] backdrop-blur-md sm:text-[13px]`}
             >
               {badge.label}
             </div>
@@ -620,26 +633,26 @@ export function LandingHero({
         <div
           ref={step3Ref}
           style={{ opacity: 0, pointerEvents: "none" }}
-          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-6 pb-10 pt-24 sm:px-10 sm:pb-14 sm:pt-28"
+          className="absolute inset-0 z-20 mx-auto flex max-w-6xl flex-col justify-between px-4 pb-6 pt-20 sm:px-10 sm:pb-14 sm:pt-28"
         >
           <div className="text-center">
-            <h2 className="font-[family-name:var(--font-display)] bg-gradient-to-b from-white via-white to-neutral-400 bg-clip-text pt-[0.06em] text-[34px] font-normal uppercase leading-[0.9] tracking-[0.02em] text-transparent sm:text-[48px] md:text-[56px]">
+            <h2 className="font-[family-name:var(--font-display)] bg-gradient-to-b from-white via-white to-neutral-400 bg-clip-text pt-[0.06em] text-[28px] font-normal uppercase leading-[0.92] tracking-[0.02em] text-transparent sm:text-[48px] md:text-[56px]">
               TOUT POUR VOTRE AGENCE
             </h2>
           </div>
 
-          <div className="my-auto grid grid-cols-1 gap-3 pt-4 md:grid-cols-12 md:items-center md:gap-6">
+          <div className="my-auto grid grid-cols-1 gap-2 pt-3 md:grid-cols-12 md:items-center md:gap-6 md:pt-4">
             {/* Colonne gauche : 3 cartes */}
-            <div className="flex flex-col gap-3 md:col-span-4">
+            <div className="flex flex-col gap-2 sm:gap-3 md:col-span-4">
               {STEP3_LEFT_CARDS.map((card) => (
                 <div
                   key={card.title}
-                  className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
+                  className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-3 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px]">
+                  <h3 className="text-[13px] font-medium tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px] sm:font-normal">
                     {card.title}
                   </h3>
-                  <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
+                  <p className="mt-0.5 text-[12px] leading-[1.4] text-[#A3A3A3] sm:mt-1 sm:text-[13px] sm:leading-[1.5]">
                     {card.desc}
                   </p>
                 </div>
@@ -650,16 +663,16 @@ export function LandingHero({
             <div className="hidden md:col-span-4 md:block" aria-hidden="true" />
 
             {/* Colonne droite : 3 cartes */}
-            <div className="flex flex-col gap-3 md:col-span-4">
+            <div className="flex flex-col gap-2 sm:gap-3 md:col-span-4">
               {STEP3_RIGHT_CARDS.map((card) => (
                 <div
                   key={card.title}
-                  className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 backdrop-blur-sm sm:p-5"
+                  className="rounded-[8px] border border-[#262626] bg-[#121212]/85 p-3 backdrop-blur-sm sm:p-5"
                 >
-                  <h3 className="text-[14px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px]">
+                  <h3 className="text-[13px] font-medium tracking-[-0.01em] text-[#FFFFFF] sm:text-[15px] sm:font-normal">
                     {card.title}
                   </h3>
-                  <p className="mt-1 text-[13px] leading-[1.5] text-[#A3A3A3]">
+                  <p className="mt-0.5 text-[12px] leading-[1.4] text-[#A3A3A3] sm:mt-1 sm:text-[13px] sm:leading-[1.5]">
                     {card.desc}
                   </p>
                 </div>
@@ -740,7 +753,7 @@ export function LandingActionSection({
   const faq = FAQ_COPY[locale];
 
   return (
-    <section className={`${GeistSans.className} relative z-10 mx-auto max-w-5xl px-6 py-24 sm:px-10 sm:py-32`}>
+    <section className={`${GeistSans.className} relative z-10 mx-auto max-w-5xl px-4 py-16 sm:px-10 sm:py-32`}>
       <div className="text-center">
         <h2 className="text-[26px] font-normal tracking-[-0.01em] text-[#FFFFFF] sm:text-[34px]">
           {t.landing.stepsTitle}
@@ -749,7 +762,7 @@ export function LandingActionSection({
 
       <ol className="mt-12 grid grid-cols-1 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]/85 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md md:grid-cols-3 md:divide-x md:divide-y-0">
         {steps.map((step, index) => (
-          <li key={index} className="flex flex-col gap-3 p-7 sm:p-8">
+          <li key={index} className="flex flex-col gap-3 p-5 sm:p-8">
             <span className="text-[12px] font-medium tabular-nums tracking-[0.14em] text-[#A3A3A3]">
               0{index + 1}
             </span>
@@ -765,7 +778,7 @@ export function LandingActionSection({
         <div className="mt-6 divide-y divide-[#262626] rounded-[8px] border border-[#262626] bg-[#121212]/85 shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md">
           {faq.items.map((item) => (
             <details key={item.q} className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-[15px] text-[#F5F5F5] marker:hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-4 p-4 text-[15px] text-[#F5F5F5] marker:hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5F5F5]/40 sm:p-5 [&::-webkit-details-marker]:hidden">
                 <span>{item.q}</span>
                 <span aria-hidden="true" className="text-[18px] leading-none text-[#A3A3A3] transition-transform duration-200 group-open:rotate-45">
                   +
@@ -782,7 +795,7 @@ export function LandingActionSection({
           type="button"
           disabled={sending}
           onClick={onCreateShowroom}
-          className="h-14 whitespace-nowrap rounded-full bg-[#FFFFFF] px-8 text-[16px] font-bold text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.32),0_0_90px_rgba(190,215,255,0.18)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.45)] active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:px-11 sm:text-[18px]"
+          className="inline-flex h-14 w-full max-w-sm items-center justify-center whitespace-nowrap rounded-full bg-[#FFFFFF] px-6 text-[15px] font-bold text-[#050507] shadow-[0_0_34px_rgba(255,255,255,0.32),0_0_90px_rgba(190,215,255,0.18)] transition-[transform,box-shadow] duration-200 hover:shadow-[0_0_44px_rgba(255,255,255,0.45)] active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:h-16 sm:w-auto sm:max-w-none sm:px-11 sm:text-[18px]"
         >
           {sending ? t.sending : locale === "fr" ? "Tester pour votre agence →" : "Try it for your agency →"}
         </button>
@@ -807,7 +820,7 @@ export function LandingFooter({ locale, onOpenLegal, onScrollToDemo }: LandingFo
 
   return (
     <footer className={`${GeistSans.className} relative z-10 border-t border-[#262626] bg-[#050608]/60 backdrop-blur-sm`}>
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-6 py-12 text-[13px] text-[#A3A3A3] sm:grid-cols-3 sm:px-10">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-10 text-[13px] text-[#A3A3A3] sm:grid-cols-3 sm:gap-10 sm:px-10 sm:py-12">
         <div className="flex flex-col gap-3">
           <FleetLogo />
           <p className="max-w-[260px] leading-[1.6]">

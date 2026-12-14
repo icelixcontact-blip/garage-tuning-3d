@@ -14,9 +14,30 @@ html,
 body {
   background-color: #020305;
   color: #F5F5F5;
+  max-width: 100%;
+  overflow-x: clip;
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  input[type="range"].studio-slider::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+  }
+  input[type="range"].studio-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 /* Sliders fins minimalistes sans cadre */

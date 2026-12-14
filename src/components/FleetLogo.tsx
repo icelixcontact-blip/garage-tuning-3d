@@ -2,7 +2,7 @@ import React from "react";
 
 export function FleetLogo({ className = "" }: { className?: string }) {
   return (
-    <div className={`inline-flex items-center gap-3 select-none ${className}`}>
+    <div className={`inline-flex items-center gap-2 sm:gap-3 select-none ${className}`}>
       <svg
         width="26"
         height="26"
@@ -32,7 +32,7 @@ export function FleetLogo({ className = "" }: { className?: string }) {
           fill="#D4D4D8"
         />
       </svg>
-      <span className="text-[15px] tracking-[0.18em] text-[#FFFFFF] uppercase leading-none">
+      <span className="text-[13px] sm:text-[15px] tracking-[0.16em] sm:tracking-[0.18em] text-[#FFFFFF] uppercase leading-none">
         <span className="font-normal">FLEET</span>
         <span className="font-light text-[#A1A1A6]">STUDIO</span>
       </span>

@@ -241,7 +241,7 @@ export default function AgencyShowroomPage() {
   };
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#050608] text-white select-none">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#050608] text-white select-none">
       {/* Scène Configurateur 3D temps réel */}
       <div className="fixed inset-0 z-10">
         <StudioScene
@@ -254,33 +254,34 @@ export default function AgencyShowroomPage() {
       </div>
 
       {/* Header Agence */}
-      <header className="pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10">
-        <div className="flex items-center gap-4">
+      <header className="pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between gap-3 px-4 sm:px-10">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 text-[12px] text-white/65 transition-colors hover:text-white"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-[12px] text-white/65 transition-colors hover:text-white sm:min-h-0 sm:gap-2"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Planning Agence</span>
+            <span className="sm:hidden">Retour</span>
+            <span className="hidden sm:inline">Planning Agence</span>
           </Link>
           <span className="text-white/20">|</span>
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2">
             {agency?.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={agency.logo_url}
                 alt={agency.name}
-                className="h-7 w-7 rounded-md border border-white/15 bg-black object-contain p-0.5"
+                className="h-7 w-7 shrink-0 rounded-md border border-white/15 bg-black object-contain p-0.5"
               />
             ) : null}
-            <span className="text-[13px] font-medium tracking-wide text-white">
+            <span className="truncate text-[13px] font-medium tracking-wide text-white">
               {agency?.name || "Showroom 3D"}
             </span>
           </div>
         </div>
 
-        {/* Sélecteur rapide des voitures de l'agence */}
-        <div className="flex items-center gap-2">
+        {/* Sélecteur rapide des voitures de l'agence (desktop) */}
+        <div className="hidden items-center gap-2 md:flex">
           {agencyFleet.map((car, idx) => (
             <button
               key={car.id}
@@ -298,8 +299,26 @@ export default function AgencyShowroomPage() {
         </div>
       </header>
 
-      {/* Pastilles peinture en bas au centre */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-7 z-30 flex flex-col items-center gap-3 px-4">
+      {/* Sélecteur rapide des voitures sur mobile */}
+      <div className="pointer-events-auto fixed inset-x-0 top-16 z-30 flex items-center gap-2 overflow-x-auto px-4 py-1 md:hidden">
+        {agencyFleet.map((car, idx) => (
+          <button
+            key={car.id}
+            type="button"
+            onClick={() => setSelectedCarIdx(idx)}
+            className={`min-h-[36px] shrink-0 rounded-full px-3.5 py-1.5 text-[11px] uppercase tracking-[0.14em] transition-all ${
+              idx === selectedCarIdx % agencyFleet.length
+                ? "bg-white font-semibold text-[#050608]"
+                : "border border-white/15 bg-black/70 text-white/80 backdrop-blur-sm"
+            }`}
+          >
+            {car.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Pastilles peinture en bas au centre (desktop) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-7 z-30 hidden flex-col items-center gap-3 px-4 md:flex">
         <div className="pointer-events-auto flex items-center gap-3.5">
           {availableSwatches.map((swatch) => {
             const selected = swatch.id === paintId;
@@ -325,8 +344,36 @@ export default function AgencyShowroomPage() {
         </span>
       </div>
 
-      {/* Panneau latéral droit : Dates/Heures, Durée, Kilométrage & Bouton "Réserver sur WhatsApp" */}
-      <aside className="pointer-events-auto fixed right-6 top-20 z-30 flex w-[250px] flex-col gap-4 rounded-2xl border border-white/10 bg-[#050608]/85 p-5 backdrop-blur-md sm:right-10 sm:top-1/2 sm:w-[276px] sm:-translate-y-1/2">
+      {/* Panneau latéral droit (desktop) / bottom sheet plein écran largeur (mobile) */}
+      <aside className="pointer-events-auto fixed inset-x-0 bottom-0 z-30 flex max-h-[48dvh] w-full flex-col gap-3.5 overflow-y-auto overscroll-contain rounded-t-2xl border-t border-white/15 bg-[#050608]/95 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md md:inset-x-auto md:bottom-auto md:right-10 md:top-1/2 md:max-h-[calc(100dvh-5rem)] md:w-[276px] md:-translate-y-1/2 md:gap-4 md:rounded-2xl md:border md:border-white/10 md:bg-[#050608]/85 md:p-5">
+        {/* Pastilles peinture (mobile) */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 md:hidden">
+          <div className="flex items-center gap-2.5">
+            {availableSwatches.map((swatch) => {
+              const selected = swatch.id === paintId;
+              const label = getPaintLabel(swatch.id, "fr");
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  onClick={() => setPaintId(swatch.id)}
+                  title={label}
+                  aria-label={label}
+                  style={{ backgroundColor: swatch.hex }}
+                  className={`h-7 w-7 rounded-full transition-transform ${
+                    selected
+                      ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#050608]"
+                      : "opacity-80 ring-1 ring-white/25"
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <span className="truncate text-[11px] uppercase tracking-[0.12em] text-[#8A8A8E]">
+            {getPaintLabel(paintId, "fr")}
+          </span>
+        </div>
+
         <div>
           <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
             {activeCar.brand}
@@ -349,7 +396,7 @@ export default function AgencyShowroomPage() {
             type="datetime-local"
             value={startDateTime}
             onChange={(e) => handleStartChange(e.target.value)}
-            className="h-9 rounded-lg border border-white/15 bg-[#0A0C10] px-2.5 text-[12px] text-white focus:border-white/50 focus:outline-none"
+            className="h-11 w-full rounded-lg border border-white/15 bg-[#0A0C10] px-3 text-base text-white focus:border-white/50 focus:outline-none md:h-9 md:px-2.5 md:text-[12px]"
           />
 
           <label className="mt-1 inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8A8A8E]">
@@ -360,7 +407,7 @@ export default function AgencyShowroomPage() {
             type="datetime-local"
             value={endDateTime}
             onChange={(e) => handleEndChange(e.target.value)}
-            className="h-9 rounded-lg border border-white/15 bg-[#0A0C10] px-2.5 text-[12px] text-white focus:border-white/50 focus:outline-none"
+            className="h-11 w-full rounded-lg border border-white/15 bg-[#0A0C10] px-3 text-base text-white focus:border-white/50 focus:outline-none md:h-9 md:px-2.5 md:text-[12px]"
           />
         </div>
 
@@ -421,7 +468,7 @@ export default function AgencyShowroomPage() {
             type="button"
             disabled={sendingWa}
             onClick={handleBookOnWhatsApp}
-            className="h-10 w-full rounded-full bg-white px-4 text-[12px] font-semibold tracking-[0.06em] text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] disabled:opacity-50"
+            className="h-11 w-full shrink-0 rounded-full bg-white px-4 text-[13px] font-semibold tracking-[0.04em] text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] disabled:opacity-50 md:h-10 md:text-[12px] md:tracking-[0.06em]"
           >
             {sendingWa ? "Ouverture..." : "Réserver sur WhatsApp"}
           </button>

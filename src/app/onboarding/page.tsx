@@ -512,7 +512,7 @@ function OnboardingContent() {
 
       {/* Header studio identique à LandingNavbar */}
       <header className="relative z-40 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6 sm:px-10">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-10">
           <div className="flex items-center gap-4">
             <Link
               href="/"
@@ -541,7 +541,7 @@ function OnboardingContent() {
 
       {/* ÉTAPE 1 : VOTRE AGENCE */}
       {step === 1 && (
-        <main className="relative z-20 mx-auto flex max-w-xl flex-col px-6 pb-16 pt-16 sm:pt-20">
+        <main className="relative z-20 mx-auto flex max-w-xl flex-col px-4 pb-16 pt-12 sm:px-6 sm:pt-20">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center"
@@ -568,7 +568,7 @@ function OnboardingContent() {
 
           <form
             onSubmit={handleNextFromStep1}
-            className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
+            className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
           >
             <div className="flex flex-col gap-2">
               <label
@@ -589,7 +589,7 @@ function OnboardingContent() {
                   }))
                 }
                 placeholder="Ex : Prestige Drive Paris"
-                className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-base text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:text-[14px]"
               />
             </div>
 
@@ -610,7 +610,7 @@ function OnboardingContent() {
                       dialCode: e.target.value,
                     }))
                   }
-                  className="h-11 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3 text-[13px] text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                  className="h-11 shrink-0 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-2.5 text-base text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:px-3 sm:text-[13px]"
                 >
                   {DIAL_CODES.map((d) => (
                     <option key={d.code} value={d.code} className="bg-[#0A0A0A]">
@@ -632,7 +632,7 @@ function OnboardingContent() {
                       }))
                     }
                     placeholder="6 12 34 56 78"
-                    className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                    className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-base text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:text-[14px]"
                   />
                 </div>
               </div>
@@ -669,7 +669,7 @@ function OnboardingContent() {
                     onClick={() =>
                       updateDraft((prev) => ({ ...prev, logoDataUrl: null }))
                     }
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#121212] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#F5F5F5]"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#262626] bg-[#121212] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#F5F5F5] sm:h-8 sm:w-8"
                     aria-label="Supprimer le logo"
                   >
                     <X className="h-4 w-4" />
@@ -713,7 +713,7 @@ function OnboardingContent() {
 
       {/* ÉTAPE 2 : VOTRE FLOTTE */}
       {step === 2 && (
-        <main className="relative z-20 mx-auto flex max-w-2xl flex-col px-6 pb-16 pt-16 sm:pt-20">
+        <main className="relative z-20 mx-auto flex max-w-2xl flex-col px-4 pb-16 pt-12 sm:px-6 sm:pt-20">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center"
@@ -751,7 +751,7 @@ function OnboardingContent() {
               return (
                 <div
                   key={car.id}
-                  className={`flex flex-col justify-between gap-4 rounded-[8px] border p-5 backdrop-blur-sm transition-all sm:flex-row sm:items-center ${
+                  className={`flex flex-col justify-between gap-4 rounded-[8px] border p-4 backdrop-blur-sm transition-all sm:flex-row sm:items-center sm:p-5 ${
                     item.enabled
                       ? "border-[#F5F5F5]/35 bg-[#121212]/90 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
                       : "border-[#262626] bg-[#121212]/60 opacity-65"
@@ -796,7 +796,7 @@ function OnboardingContent() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 self-end sm:self-center">
+                  <div className="flex w-full items-center justify-between gap-2.5 border-t border-[#222228] pt-3 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
                     <label
                       htmlFor={`price-${car.id}`}
                       className="text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3]"
@@ -814,7 +814,7 @@ function OnboardingContent() {
                         onChange={(e) =>
                           handlePriceChange(car.id, e.target.value)
                         }
-                        className="h-10 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-3.5 pr-8 text-right text-[15px] font-medium tabular-nums text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none disabled:opacity-40"
+                        className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-3.5 pr-8 text-right text-base font-medium tabular-nums text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none disabled:opacity-40 sm:h-10 sm:text-[15px]"
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-[#A3A3A3]">
                         €

@@ -234,7 +234,7 @@ export function AuthForm({
         <button
           type="button"
           onClick={() => switchMode("signin")}
-          className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+          className={`min-h-[44px] flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer sm:min-h-0 ${
             mode === "signin"
               ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
               : "text-[#A3A3A3] hover:text-[#F5F5F5]"
@@ -245,7 +245,7 @@ export function AuthForm({
         <button
           type="button"
           onClick={() => switchMode("signup")}
-          className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+          className={`min-h-[44px] flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer sm:min-h-0 ${
             mode === "signup"
               ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
               : "text-[#A3A3A3] hover:text-[#F5F5F5]"
@@ -298,7 +298,7 @@ export function AuthForm({
             value={agencyName}
             onChange={(e) => setAgencyName(e.target.value)}
             placeholder="Ex : Prestige Drive Paris"
-            className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+            className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
           />
         </div>
       )}
@@ -318,7 +318,7 @@ export function AuthForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="contact@mon-agence.fr"
-          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
         />
       </div>
 
@@ -338,7 +338,7 @@ export function AuthForm({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+          className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
         />
       </div>
 

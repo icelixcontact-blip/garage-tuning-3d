@@ -481,7 +481,7 @@ export function AgencyAccountScreen({
   if (subStep === 1) {
     return (
       <div
-        className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] grid min-h-screen w-full overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A] lg:grid-cols-2`}
+        className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] grid min-h-screen w-full overflow-x-hidden overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A] lg:grid-cols-2`}
       >
         <StudioBackdrop />
 
@@ -493,7 +493,7 @@ export function AgencyAccountScreen({
         </div>
 
         {/* Colonne gauche : auth épurée façon Lovable, sans grosse carte lourde */}
-        <main className="relative z-20 flex min-h-screen flex-col justify-between bg-transparent px-6 py-8">
+        <main className="relative z-20 flex min-h-screen flex-col justify-between bg-transparent px-4 py-6 sm:px-6 sm:py-8">
           <div className="mx-auto flex w-full max-w-[380px] items-center justify-between">
             <button
               type="button"
@@ -532,7 +532,7 @@ export function AgencyAccountScreen({
                   setAuthMode("signup");
                   setErrorMsg(null);
                 }}
-                className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+                className={`min-h-[44px] flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer sm:min-h-0 ${
                   authMode === "signup"
                     ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
                     : "text-[#A3A3A3] hover:text-[#F5F5F5]"
@@ -546,7 +546,7 @@ export function AgencyAccountScreen({
                   setAuthMode("signin");
                   setErrorMsg(null);
                 }}
-                className={`flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer ${
+                className={`min-h-[44px] flex-1 rounded-lg py-2 font-medium transition-all duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer sm:min-h-0 ${
                   authMode === "signin"
                     ? "bg-[#F5F5F5] text-[#0A0A0A] shadow-sm"
                     : "text-[#A3A3A3] hover:text-[#F5F5F5]"
@@ -597,7 +597,7 @@ export function AgencyAccountScreen({
                     value={agencyName}
                     onChange={(e) => onChangeAgencyName(e.target.value)}
                     placeholder="Ex : Prestige Drive Paris"
-                    className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
                   />
                 </div>
               )}
@@ -617,7 +617,7 @@ export function AgencyAccountScreen({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="contact@prestige-drive.fr"
-                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
                 />
               </div>
 
@@ -639,7 +639,7 @@ export function AgencyAccountScreen({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="6 caractères minimum"
-                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-[13.5px] text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/12 bg-[#0B0E14]/80 px-3.5 text-base text-[#F5F5F5] placeholder:text-[#71717A] transition-colors focus:border-white/40 focus:outline-none sm:text-[13.5px]"
                 />
               </div>
 
@@ -680,7 +680,7 @@ export function AgencyAccountScreen({
 
   return (
     <div
-      className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] flex flex-col overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A]`}
+      className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] flex flex-col overflow-x-hidden overflow-y-auto bg-[#020305] text-[#F5F5F5] selection:bg-[#F5F5F5] selection:text-[#0A0A0A]`}
     >
       <StudioBackdrop />
 
@@ -692,7 +692,7 @@ export function AgencyAccountScreen({
       </div>
 
       <header className="relative z-40 shrink-0 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6 sm:px-10">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-10">
           <div className="flex items-center gap-4">
             <button
               type="button"
@@ -717,7 +717,7 @@ export function AgencyAccountScreen({
         </div>
       </header>
 
-      <main className="relative z-20 mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-16 pt-16 sm:pt-20">
+      <main className="relative z-20 mx-auto flex w-full max-w-xl flex-1 flex-col px-4 pb-16 pt-12 sm:px-6 sm:pt-20">
         <StudioLedBar />
 
         <div className="mb-8">
@@ -735,7 +735,7 @@ export function AgencyAccountScreen({
 
         <form
           onSubmit={handleStep2Submit}
-          className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
+          className="flex flex-col gap-6 rounded-[8px] border border-[#262626] bg-[#121212]/85 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.85)] backdrop-blur-md sm:p-8"
         >
           {isGoogleUser && (resolvedAuth?.email || authInfo?.email) && (
             <div className="flex items-center justify-between rounded-[8px] border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-[12.5px] text-emerald-200">
@@ -760,7 +760,7 @@ export function AgencyAccountScreen({
               value={agencyName}
               onChange={(e) => onChangeAgencyName(e.target.value)}
               placeholder="Ex : Prestige Drive Paris"
-              className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+              className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-4 text-base text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:text-[14px]"
             />
           </div>
 
@@ -776,7 +776,7 @@ export function AgencyAccountScreen({
                 aria-label="Indicatif pays"
                 value={dialCode}
                 onChange={(e) => onChangeDialCode(e.target.value)}
-                className="h-11 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-3 text-[13px] text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                className="h-11 shrink-0 rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 px-2.5 text-base text-[#F5F5F5] transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:px-3 sm:text-[13px]"
               >
                 {DIAL_CODES.map((d) => (
                   <option
@@ -797,7 +797,7 @@ export function AgencyAccountScreen({
                   value={whatsapp}
                   onChange={(e) => onChangeWhatsapp(e.target.value)}
                   placeholder="6 12 34 56 78"
-                  className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-[14px] text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none"
+                  className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#0A0A0A]/90 pl-10 pr-4 text-base text-[#F5F5F5] placeholder:text-[#A3A3A3]/45 transition-colors focus:border-[#F5F5F5]/50 focus:outline-none sm:text-[14px]"
                 />
               </div>
             </div>
@@ -884,7 +884,7 @@ export function AgencyAccountScreen({
                 setErrorMsg(null);
                 setSubStep(1);
               }}
-              className="inline-flex h-9 items-center justify-center gap-1.5 text-[12px] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:text-[#F5F5F5] active:scale-[0.98] cursor-pointer"
+              className="inline-flex h-11 items-center justify-center gap-1.5 text-[12px] text-[#A3A3A3] transition-all duration-200 ease-out hover:-translate-y-[1px] hover:text-[#F5F5F5] active:scale-[0.98] cursor-pointer sm:h-9"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Modifier le compte</span>
@@ -927,7 +927,7 @@ export function AgencyVehicleSelectionScreen({
 
   return (
     <div
-      className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] flex flex-col overflow-y-auto bg-[#020305] text-[#F5F5F5]`}
+      className={`${GeistSans.className} pointer-events-auto fixed inset-0 z-[65] flex flex-col overflow-x-hidden overflow-y-auto bg-[#020305] text-[#F5F5F5]`}
     >
       <StudioBackdrop />
 
@@ -939,8 +939,8 @@ export function AgencyVehicleSelectionScreen({
       </div>
 
       <header className="relative z-40 shrink-0 border-b border-[#262626] bg-[#0A0A0A]/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6 sm:px-10">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-10">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <button
               type="button"
               onClick={onBack}
@@ -950,7 +950,7 @@ export function AgencyVehicleSelectionScreen({
               <span>Retour</span>
             </button>
             <span className="text-[#262626]">|</span>
-            <span className="text-[13px] font-semibold uppercase tracking-[0.2em] text-white">
+            <span className="truncate text-[12px] font-semibold uppercase tracking-[0.16em] text-white sm:text-[13px] sm:tracking-[0.2em]">
               {displayAgencyName}
             </span>
           </div>
@@ -967,7 +967,7 @@ export function AgencyVehicleSelectionScreen({
         </div>
       </header>
 
-      <main className="relative z-20 mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 pb-28 pt-16 sm:px-10 sm:pt-20">
+      <main className="relative z-20 mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-28 pt-12 sm:px-10 sm:pt-20">
         <StudioLedBar />
 
         <div className="max-w-2xl">
@@ -991,7 +991,7 @@ export function AgencyVehicleSelectionScreen({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher un modèle (ex. Porsche, Golf, BMW, 510 ch)..."
-            className="h-12 w-full rounded-xl border border-[#26262C] bg-[#0D0D12] pl-11 pr-4 text-[14px] text-white placeholder:text-[#63636E] transition-colors focus:border-white/50 focus:outline-none"
+            className="h-12 w-full rounded-xl border border-[#26262C] bg-[#0D0D12] pl-11 pr-4 text-base text-white placeholder:text-[#63636E] transition-colors focus:border-white/50 focus:outline-none sm:text-[14px]"
           />
         </div>
 
@@ -1071,7 +1071,7 @@ export function AgencyVehicleSelectionScreen({
         )}
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#222226] bg-[#050507]/95 px-6 py-4 backdrop-blur-md sm:px-10">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#222226] bg-[#050507]/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-10 sm:py-4">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
           <p className="hidden text-[13px] text-[#A3A3A3] sm:block">
             <span className="font-medium text-white">{selectedIds.length}</span>{" "}
@@ -1133,8 +1133,8 @@ export function AgencyTransitionScreen({
   const activeTiers = vehicleConfig.mileageTiers.filter((t) => t.enabled);
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-[68] flex items-center justify-center bg-[#050507]/90 p-6 text-[#F5F5F5] backdrop-blur-md">
-      <div className="w-full max-w-lg rounded-2xl border border-[#26262E] bg-[#0C0C11]/95 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-8">
+    <div className="pointer-events-auto fixed inset-0 z-[68] flex items-center justify-center overflow-y-auto bg-[#050507]/90 p-4 text-[#F5F5F5] backdrop-blur-md sm:p-6">
+      <div className="w-full max-w-lg rounded-2xl border border-[#26262E] bg-[#0C0C11]/95 p-5 shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-8">
         <div className="flex items-center gap-2.5 text-[11px] font-medium uppercase tracking-[0.24em] text-[#A3A3A3]">
           <Sparkles className="h-3.5 w-3.5 text-white" />
           <span>Préparation du showroom</span>

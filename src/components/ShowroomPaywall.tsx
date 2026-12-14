@@ -163,11 +163,11 @@ export function ShowroomPaywall({
       role="dialog"
       aria-modal="true"
       aria-label={`Le showroom 3D de ${displayAgencyName} est prêt`}
-      className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#050507]/60 p-3 backdrop-blur-[5px] sm:p-5"
+      className="pointer-events-auto fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto overscroll-contain bg-[#050507]/65 p-3 backdrop-blur-[5px] sm:items-center sm:p-5"
     >
       {confirmClose ? (
         /* Pop-up de dernière chance -15 % */
-        <div className="relative my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-amber-400/25 bg-[#0B0B0E] px-5 pb-6 pt-9 text-center text-[#F5F5F5] shadow-[0_32px_100px_rgba(0,0,0,0.95)] sm:px-10 sm:pb-8 sm:pt-11">
+        <div className="relative my-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-amber-400/25 bg-[#0B0B0E] px-4 pb-6 pt-8 text-center text-[#F5F5F5] shadow-[0_32px_100px_rgba(0,0,0,0.95)] sm:px-10 sm:pb-8 sm:pt-11">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/80 to-transparent shadow-[0_0_18px_rgba(251,191,36,0.5)]"
@@ -184,7 +184,7 @@ export function ShowroomPaywall({
             <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300">
               OFFRE UNIQUE · DERNIÈRE CHANCE
             </span>
-            <h2 className="mt-4 text-[26px] font-medium leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
+            <h2 className="mt-4 text-[22px] font-medium leading-tight tracking-[-0.02em] text-white sm:text-[34px]">
               {displayAgencyName}, profitez de{" "}
               <span className="font-semibold text-amber-300">-15 %</span> avant
               de partir
@@ -207,7 +207,7 @@ export function ShowroomPaywall({
                 <span className="text-[18px] tabular-nums text-[#71717A] line-through">
                   {exitPlan.oldPrice}
                 </span>
-                <span className="text-[38px] font-semibold tabular-nums leading-none text-white">
+                <span className="text-[32px] font-semibold tabular-nums leading-none text-white sm:text-[38px]">
                   {exitPlan.newPrice}
                 </span>
                 <span className="text-[13px] text-[#A3A3A3]">/an</span>
@@ -247,35 +247,35 @@ export function ShowroomPaywall({
                 setConfirmClose(false);
                 onClose();
               }}
-              className="mt-4 text-[12.5px] text-[#71717A] underline-offset-4 transition-colors hover:text-[#A3A3A3] hover:underline"
+              className="mt-3 inline-flex min-h-[44px] items-center justify-center px-3 text-[12.5px] text-[#71717A] underline-offset-4 transition-colors hover:text-[#A3A3A3] hover:underline"
             >
               Non merci, fermer et perdre ma configuration
             </button>
           </div>
         </div>
       ) : (
-        <div className="relative my-auto w-full max-w-4xl rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-5 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-6">
+        <div className="relative my-auto w-full max-w-4xl rounded-2xl border border-[#262626] bg-[#0B0B0E]/95 p-4 text-[#F5F5F5] shadow-[0_24px_80px_rgba(0,0,0,0.9)] sm:p-6">
           {/* Bouton fermer × */}
           <button
             type="button"
             onClick={handleCloseAttempt}
             aria-label="Fermer"
-            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF]"
+            className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-[#262626] bg-[#141418] text-[#A3A3A3] transition-colors hover:border-[#404040] hover:text-[#FFFFFF] sm:right-3.5 sm:top-3.5 sm:h-8 sm:w-8"
           >
             <X className="h-4 w-4" />
           </button>
 
           {/* En-tête personnalisé + lien public verrouillé/flouté */}
-          <div className="pr-8 text-center">
-            <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#262630] bg-[#121218] px-3 py-1 text-[11px] text-[#A3A3A3]">
-              <Lock className="h-3 w-3 text-white/75" />
+          <div className="pr-10 text-center sm:pr-8">
+            <div className="mb-2.5 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-[#262630] bg-[#121218] px-3 py-1 text-[11px] text-[#A3A3A3]">
+              <Lock className="h-3 w-3 shrink-0 text-white/75" />
               <span>Lien public verrouillé :</span>
-              <span className="select-none font-mono text-white/80 blur-[3px]">
+              <span className="max-w-[190px] truncate select-none font-mono text-white/80 blur-[3px] sm:max-w-none">
                 getfleetstudio.com/showroom/{slugPreview}
               </span>
             </div>
 
-            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#FFFFFF] sm:text-[26px]">
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[#FFFFFF] sm:text-[26px]">
               Le showroom 3D de {displayAgencyName} est prêt
             </h2>
             <p className="mx-auto mt-1 max-w-xl text-[13px] leading-relaxed text-[#A3A3A3]">
@@ -360,7 +360,7 @@ export function ShowroomPaywall({
                     setAnnualTab("max_yearly");
                     setSelectedColumn("annual");
                   }}
-                  className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
+                  className={`min-h-[44px] rounded-md py-1.5 text-[12px] font-semibold transition-colors sm:min-h-0 sm:py-1 sm:text-[11.5px] ${
                     annualTab === "max_yearly"
                       ? "bg-[#FFFFFF] text-[#050507]"
                       : "text-[#A3A3A3] hover:text-white"
@@ -374,7 +374,7 @@ export function ShowroomPaywall({
                     setAnnualTab("starter_yearly");
                     setSelectedColumn("annual");
                   }}
-                  className={`rounded-md py-1 text-[11.5px] font-semibold transition-colors ${
+                  className={`min-h-[44px] rounded-md py-1.5 text-[12px] font-semibold transition-colors sm:min-h-0 sm:py-1 sm:text-[11.5px] ${
                     annualTab === "starter_yearly"
                       ? "bg-[#FFFFFF] text-[#050507]"
                       : "text-[#A3A3A3] hover:text-white"
@@ -483,7 +483,7 @@ export function ShowroomPaywall({
               type="button"
               disabled={loading}
               onClick={() => handleCheckout()}
-              className="inline-flex h-11 w-full max-w-md items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-7 text-[13px] font-semibold tracking-[0.04em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+              className="inline-flex min-h-[48px] w-full max-w-md items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 py-3 text-center text-[13px] font-semibold tracking-[0.03em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:opacity-50 sm:h-11 sm:min-h-0 sm:px-7 sm:py-0 sm:tracking-[0.04em]"
             >
               <span>
                 {loading

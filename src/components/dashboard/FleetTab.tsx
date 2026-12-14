@@ -98,7 +98,7 @@ export function FleetTab({
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[22px] font-normal text-white">Flotte</h1>
           <p className="text-[13px] text-[#8A8A8E]">{vehicles.length} véhicule(s)</p>
@@ -109,7 +109,7 @@ export function FleetTab({
             setEditing(null);
             setDrawerOpen(true);
           }}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[12px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98]"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-5 text-[13px] font-semibold text-[#050608] transition-all hover:bg-white/90 active:scale-[0.98] sm:h-10 sm:w-auto sm:text-[12px]"
         >
           <Plus className="h-4 w-4" /> Ajouter un véhicule
         </button>
@@ -129,7 +129,7 @@ export function FleetTab({
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {vehicles.map((v) => (
             <article key={v.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#07090C]">
               <div className="h-40 border-b border-white/10">
@@ -151,7 +151,7 @@ export function FleetTab({
                         setEditing(v);
                         setDrawerOpen(true);
                       }}
-                      className="rounded-lg p-2 text-white/60 hover:bg-white/5 hover:text-white"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white sm:h-8 sm:w-8"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -159,7 +159,7 @@ export function FleetTab({
                       type="button"
                       aria-label="Supprimer"
                       onClick={() => setToDelete(v)}
-                      className="rounded-lg p-2 text-white/60 hover:bg-red-500/10 hover:text-red-300"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg text-white/60 hover:bg-red-500/10 hover:text-red-300 sm:h-8 sm:w-8"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -185,7 +185,7 @@ export function FleetTab({
                       key={s}
                       type="button"
                       onClick={() => v.status !== s && quickUpdate(v, { status: s })}
-                      className={`flex-1 rounded-full border px-2 py-1 text-[11px] transition-colors ${
+                      className={`min-h-[44px] flex-1 rounded-full border px-2 py-2 text-[12px] transition-colors sm:min-h-0 sm:py-1 sm:text-[11px] ${
                         v.status === s
                           ? STATUS_STYLES[s]
                           : "border-white/10 text-white/50 hover:border-white/30 hover:text-white"
@@ -196,7 +196,7 @@ export function FleetTab({
                   ))}
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between text-[12px] text-white/75">
+                <label className="flex min-h-[44px] cursor-pointer items-center justify-between text-[13px] text-white/75 sm:min-h-0 sm:text-[12px]">
                   Visible sur le showroom
                   <button
                     type="button"
@@ -237,18 +237,18 @@ export function FleetTab({
             <p className="mt-2 text-[13px] text-[#8A8A8E]">
               « {toDelete.name} » sera définitivement retiré de votre flotte et du showroom.
             </p>
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex gap-2 sm:justify-end">
               <button
                 type="button"
                 onClick={() => setToDelete(null)}
-                className="h-9 rounded-full border border-white/15 px-4 text-[12px] text-white/80 hover:border-white/40"
+                className="h-11 flex-1 rounded-full border border-white/15 px-4 text-[13px] text-white/80 hover:border-white/40 sm:h-9 sm:flex-initial sm:text-[12px]"
               >
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
-                className="h-9 rounded-full bg-red-500 px-4 text-[12px] font-semibold text-white hover:bg-red-400"
+                className="h-11 flex-1 rounded-full bg-red-500 px-4 text-[13px] font-semibold text-white hover:bg-red-400 sm:h-9 sm:flex-initial sm:text-[12px]"
               >
                 Supprimer
               </button>

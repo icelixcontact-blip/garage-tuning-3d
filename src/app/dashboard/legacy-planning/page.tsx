@@ -444,16 +444,16 @@ export default function DashboardPage() {
   }, [viewMode, anchorDate, weekDays]);
 
   return (
-    <div className="min-h-dvh bg-[#050608] text-white selection:bg-white selection:text-[#050608]">
+    <div className="min-h-dvh overflow-x-hidden bg-[#050608] text-white selection:bg-white selection:text-[#050608]">
       {/* Barre de navigation supérieure Dashboard Agence */}
       <header className="border-b border-white/10 bg-[#07090D]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:flex-nowrap sm:px-8 sm:py-0">
           <div className="flex items-center gap-4">
             <Link href="/" className="inline-flex items-center gap-2">
               <FleetLogo />
             </Link>
-            <span className="text-white/20">|</span>
-            <div className="flex items-center gap-2.5">
+            <span className="hidden text-white/20 sm:inline">|</span>
+            <div className="hidden items-center gap-2.5 sm:flex">
               {agency?.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -605,7 +605,7 @@ export default function DashboardPage() {
                       end
                     );
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#050608] transition-all hover:bg-white/90"
+                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[12px] font-semibold uppercase tracking-[0.14em] text-[#050608] transition-all hover:bg-white/90 sm:h-9 sm:w-auto sm:text-[11px] sm:tracking-[0.16em]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Ajouter un créneau</span>
@@ -639,8 +639,106 @@ export default function DashboardPage() {
                 Cliquez sur une case vide pour ajouter · Cliquez sur un créneau pour modifier/supprimer
               </span>
             </div>
-            {/* GRILLE / TIMELINE PAR VOITURE */}
-            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0A0C10]">
+            {/* MOBILE : Cartes empilées par véhicule (pas de tableau coupé) */}
+            <div className="flex flex-col gap-3 md:hidden">
+              {agencyVehicles.map((car) => {
+                const rangeStart = viewMode === "day" ? startOfDay(anchorDate) : weekDays[0];
+                const rangeEnd = viewMode === "day" ? addDays(startOfDay(anchorDate), 1) : addDays(weekDays[6], 1);
+                const carBookings = bookings.filter((b) => {
+                  if (b.car_id !== car.id) return false;
+                  const bs = new Date(b.start_time).getTime();
+                  const be = new Date(b.end_time).getTime();
+                  return bs < rangeEnd.getTime() && be > rangeStart.getTime();
+                });
+
+                return (
+                  <article
+                    key={car.id}
+                    className="rounded-2xl border border-white/10 bg-[#0A0C10] p-4"
+                  >
+                    <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={car.frontImage}
+                          alt={car.displayTitle}
+                          className="h-10 w-16 shrink-0 object-contain"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-[0.18em] text-white/45">
+                            {car.brand}
+                          </p>
+                          <p className="truncate text-[15px] font-medium text-white">
+                            {car.displayTitle}
+                          </p>
+                          <p className="text-[12px] text-white/55">
+                            {car.pricePerDay} € / j
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const s = new Date(anchorDate);
+                          s.setHours(9, 0, 0, 0);
+                          const e = new Date(anchorDate);
+                          e.setHours(18, 0, 0, 0);
+                          openCreateModalAt(car.id, s, e);
+                        }}
+                        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-[#050608] px-3.5 text-[12px] font-medium text-white hover:border-white/40"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>Créneau</span>
+                      </button>
+                    </div>
+
+                    {carBookings.length === 0 ? (
+                      <p className="mt-3 text-[12px] text-white/45">
+                        Libre sur cette période.
+                      </p>
+                    ) : (
+                      <div className="mt-3 flex flex-col gap-2">
+                        {carBookings.map((booking) => (
+                          <button
+                            key={booking.id}
+                            type="button"
+                            onClick={() => openEditModal(booking)}
+                            className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-all ${STATUS_META[booking.status].cellClass}`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`h-2 w-2 shrink-0 rounded-full ${STATUS_META[booking.status].dotClass}`}
+                                />
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.12em]">
+                                  {STATUS_META[booking.status].label}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 truncate text-[13px] font-medium">
+                                {booking.client_name || "Client"}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-[11px] tabular-nums opacity-85">
+                              {new Date(booking.start_time).toLocaleDateString("fr-FR", {
+                                day: "2-digit",
+                                month: "short",
+                              })}{" "}
+                              {new Date(booking.start_time).toLocaleTimeString("fr-FR", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* DESKTOP : GRILLE / TIMELINE PAR VOITURE */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-white/10 bg-[#0A0C10] md:block">
               <table className="w-full min-w-[920px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-white/10 bg-[#07090D]">
@@ -909,7 +1007,7 @@ export default function DashboardPage() {
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-lg rounded-3xl border border-white/15 bg-[#080A0F] p-6 shadow-2xl sm:p-7">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-white/15 bg-[#080A0F] p-5 shadow-2xl sm:p-7">
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.22em] text-white/45">
@@ -940,7 +1038,7 @@ export default function DashboardPage() {
                 <select
                   value={formCarId}
                   onChange={(e) => setFormCarId(e.target.value)}
-                  className="h-11 rounded-xl border border-white/15 bg-[#050608] px-3.5 text-[13px] text-white focus:border-white/50 focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-white/15 bg-[#050608] px-3.5 text-base text-white focus:border-white/50 focus:outline-none sm:text-[13px]"
                 >
                   {agencyVehicles.map((c) => (
                     <option key={c.id} value={c.id} className="bg-[#050608]">
@@ -993,7 +1091,7 @@ export default function DashboardPage() {
                     required
                     value={formStart}
                     onChange={(e) => setFormStart(e.target.value)}
-                    className="h-11 rounded-xl border border-white/15 bg-[#050608] px-3 text-[13px] text-white focus:border-white/50 focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-white/15 bg-[#050608] px-3 text-base text-white focus:border-white/50 focus:outline-none sm:text-[13px]"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -1006,7 +1104,7 @@ export default function DashboardPage() {
                     required
                     value={formEnd}
                     onChange={(e) => setFormEnd(e.target.value)}
-                    className="h-11 rounded-xl border border-white/15 bg-[#050608] px-3 text-[13px] text-white focus:border-white/50 focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-white/15 bg-[#050608] px-3 text-base text-white focus:border-white/50 focus:outline-none sm:text-[13px]"
                   />
                 </div>
               </div>
@@ -1022,7 +1120,7 @@ export default function DashboardPage() {
                     value={formClientName}
                     onChange={(e) => setFormClientName(e.target.value)}
                     placeholder="Ex : Karim B."
-                    className="h-11 rounded-xl border border-white/15 bg-[#050608] px-3.5 text-[13px] text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-white/15 bg-[#050608] px-3.5 text-base text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none sm:text-[13px]"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -1034,7 +1132,7 @@ export default function DashboardPage() {
                     value={formClientPhone}
                     onChange={(e) => setFormClientPhone(e.target.value)}
                     placeholder="+33 6 00 00 00 00"
-                    className="h-11 rounded-xl border border-white/15 bg-[#050608] px-3.5 text-[13px] text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-white/15 bg-[#050608] px-3.5 text-base text-white placeholder:text-white/30 focus:border-white/50 focus:outline-none sm:text-[13px]"
                   />
                 </div>
               </div>

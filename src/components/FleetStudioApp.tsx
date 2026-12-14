@@ -782,7 +782,7 @@ export function FleetStudioApp() {
     return raw > Math.floor(slotCount / 2) ? raw - slotCount : raw;
   };
   return (
-    <div id="top" className="min-h-dvh bg-[#020305] text-[#F5F5F5]">
+    <div id="top" className="min-h-dvh overflow-x-clip bg-[#020305] text-[#F5F5F5]">
       {view === "carousel" && (
         <LandingNavbar
           locale={locale}
@@ -827,7 +827,7 @@ export function FleetStudioApp() {
               type="button"
               aria-label={t.prevVehicle}
               onClick={() => stepCarousel(-1)}
-              className="pointer-events-auto absolute left-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
+              className="pointer-events-auto absolute left-2 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:left-10"
             >
               <ChevronLeft className="h-7 w-7 stroke-[1.35]" />
             </button>
@@ -838,7 +838,7 @@ export function FleetStudioApp() {
               type="button"
               aria-label={t.nextVehicle}
               onClick={() => stepCarousel(1)}
-              className="pointer-events-auto absolute right-4 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
+              className="pointer-events-auto absolute right-2 top-1/2 z-30 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/60 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:right-10"
             >
               <ChevronRight className="h-7 w-7 stroke-[1.35]" />
             </button>
@@ -871,7 +871,7 @@ export function FleetStudioApp() {
                     style={{
                       transform: `translate3d(${translateX}, ${translateY}, 0)`,
                     }}
-                    className={`absolute flex w-[min(54vw,560px)] items-center justify-center will-change-transform ${
+                    className={`absolute flex w-[min(80vw,560px)] sm:w-[min(54vw,560px)] items-center justify-center will-change-transform ${
                       wrapped
                         ? "transition-none"
                         : "transition-all duration-500 ease-out"
@@ -965,7 +965,7 @@ export function FleetStudioApp() {
             <button
               type="button"
               onClick={handleEnterStudio}
-              className="pointer-events-auto h-10 rounded-full bg-[#FFFFFF] px-8 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#050507] transition-all duration-200 hover:bg-[#FFFFFF]/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+              className="pointer-events-auto h-11 rounded-full bg-[#FFFFFF] px-8 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#050507] transition-all duration-200 hover:bg-[#FFFFFF]/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:h-10"
             >
               {t.configure}
             </button>
@@ -1036,11 +1036,11 @@ export function FleetStudioApp() {
           </div>
 
           <header
-            className={`pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between px-6 sm:px-10 transition-[filter] duration-300 ${
+            className={`pointer-events-auto fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between gap-2 px-4 sm:px-10 transition-[filter] duration-300 ${
               agencyFlow === "paywall" ? "blur-[3px]" : ""
             }`}
           >
-            <div className="flex items-center gap-4 sm:gap-6">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-6">
               {isAgencyStudioMode ? (
                 <>
                   <button
@@ -1052,7 +1052,7 @@ export function FleetStudioApp() {
                     <span className="hidden sm:inline">Véhicules</span>
                   </button>
                   <div className="flex items-center gap-2.5">
-                    <span className="text-[15px] font-semibold uppercase tracking-[0.2em] text-white">
+                    <span className="truncate text-[13px] font-semibold uppercase tracking-[0.16em] text-white sm:text-[15px] sm:tracking-[0.2em]">
                       {displayAgencyName}
                     </span>
                     <span className="hidden rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#E5E5E5] sm:inline-flex">
@@ -1070,7 +1070,7 @@ export function FleetStudioApp() {
                     <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
                     <span>{t.backToFleet}</span>
                   </button>
-                  <FleetLogo />
+                  <FleetLogo className="[&>span]:hidden sm:[&>span]:inline" />
                 </>
               )}
             </div>
@@ -1145,7 +1145,7 @@ export function FleetStudioApp() {
 
           {isAgencyStudioMode && (
             <div
-              className={`pointer-events-auto fixed left-6 top-16 z-30 flex flex-wrap items-center gap-2.5 rounded-full border border-white/15 bg-[#0B0B0E]/88 px-3.5 py-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-md transition-[filter] duration-300 sm:left-10 ${
+              className={`pointer-events-auto fixed inset-x-4 top-16 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#0B0B0E]/90 px-3.5 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-md transition-[filter] duration-300 sm:inset-x-auto sm:left-10 sm:rounded-full sm:py-1.5 ${
                 agencyFlow === "paywall" ? "blur-[4px]" : ""
               }`}
             >
@@ -1186,7 +1186,7 @@ export function FleetStudioApp() {
           </div>
 
           <div
-            className={`pointer-events-none fixed inset-x-0 bottom-6 z-20 flex flex-col items-center gap-2.5 px-4 transition-[filter] duration-300 ${
+            className={`pointer-events-none fixed inset-x-0 bottom-6 z-20 hidden flex-col items-center gap-2.5 px-4 transition-[filter] duration-300 md:flex ${
               agencyFlow === "paywall" ? "blur-[4px]" : ""
             }`}
           >
@@ -1281,10 +1281,37 @@ export function FleetStudioApp() {
           </div>
           {isAgencyStudioMode ? (
             <aside
-              className={`pointer-events-auto fixed right-5 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[278px] flex-col gap-3.5 overflow-y-auto rounded-2xl border border-[#24242C] bg-[#0B0B0F]/90 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.8)] backdrop-blur-md transition-[filter] duration-300 sm:right-8 sm:top-1/2 sm:w-[306px] sm:-translate-y-1/2 ${
+              className={`pointer-events-auto fixed inset-x-0 bottom-0 z-20 flex max-h-[46dvh] w-full flex-col gap-3.5 overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[#24242C] bg-[#0B0B0F]/95 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(0,0,0,0.85)] backdrop-blur-md transition-[filter] duration-300 md:inset-x-auto md:bottom-auto md:right-8 md:top-1/2 md:max-h-[calc(100dvh-5rem)] md:w-[306px] md:-translate-y-1/2 md:rounded-2xl md:border md:bg-[#0B0B0F]/90 md:pb-4 md:shadow-[0_20px_60px_rgba(0,0,0,0.8)] ${
                 agencyFlow === "paywall" ? "blur-[4px]" : ""
               }`}
             >
+              {/* Mobile: pastilles peinture intégrées */}
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-[#22222A] pb-3 md:hidden">
+                {availableSwatches.map((swatch) => {
+                  const selected = swatch.id === paintId;
+                  const label = getPaintLabel(swatch.id, locale);
+                  const isEnabledInAgency = activeAgencyConfig.enabledColors.includes(swatch.id);
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      onClick={() => {
+                        setPaintId(swatch.id);
+                        handleToggleAgencyColor(swatch.id);
+                      }}
+                      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-[11px] transition-colors ${
+                        isEnabledInAgency
+                          ? "border-white/40 bg-white/10 text-white"
+                          : "border-[#2A2A32] bg-[#0B0B0E] text-[#71717A] opacity-60"
+                      } ${selected ? "ring-1 ring-white" : ""}`}
+                    >
+                      <span className="h-3.5 w-3.5 rounded-full ring-1 ring-white/30" style={{ backgroundColor: swatch.hex }} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <div>
                 <p className="text-[10.5px] uppercase tracking-[0.22em] text-[#8A8A94]">
                   {activeCar.brand} · Édition {displayAgencyName}
@@ -1312,7 +1339,7 @@ export function FleetStudioApp() {
                       onChange={(e) =>
                         handleAgencyBasePriceChange(e.target.value)
                       }
-                      className="h-8 w-full rounded-lg border border-[#2B2B35] bg-[#08080C] pl-2.5 pr-6 text-right text-[13px] font-semibold tabular-nums text-white focus:border-white/50 focus:outline-none"
+                      className="h-11 w-full rounded-lg border border-[#2B2B35] bg-[#08080C] pl-2.5 pr-6 text-right text-base font-semibold tabular-nums text-white focus:border-white/50 focus:outline-none sm:h-8 sm:text-[13px]"
                     />
                     <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[#8A8A94]">
                       €
@@ -1388,7 +1415,7 @@ export function FleetStudioApp() {
                               e.target.value
                             )
                           }
-                          className="h-7 w-full rounded-md border border-[#262630] bg-[#121218] pl-4 pr-5 text-right text-[12px] tabular-nums text-white focus:border-white/50 focus:outline-none disabled:opacity-40"
+                          className="h-10 w-full rounded-md border border-[#262630] bg-[#121218] pl-4 pr-5 text-right text-base tabular-nums text-white focus:border-white/50 focus:outline-none disabled:opacity-40 sm:h-7 sm:text-[12px]"
                         />
                         <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10.5px] text-[#8A8A94]">
                           €
@@ -1480,14 +1507,62 @@ export function FleetStudioApp() {
               <button
                 type="button"
                 onClick={() => setAgencyFlow("transition")}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-white px-4 text-[12px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98]"
+                className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98] sm:h-10 sm:text-[12px]"
               >
                 <span>Créer le showroom de {displayAgencyName}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </aside>
           ) : (
-            <aside className="pointer-events-auto fixed right-6 top-16 z-20 flex max-h-[calc(100dvh-5rem)] w-[248px] flex-col gap-4 overflow-y-auto pr-1 sm:right-10 sm:top-1/2 sm:w-[272px] sm:-translate-y-1/2">
+            <aside className="pointer-events-auto fixed inset-x-0 bottom-0 z-20 flex max-h-[46dvh] w-full flex-col gap-3.5 overflow-y-auto overscroll-contain rounded-t-2xl border-t border-white/15 bg-[#050507]/95 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-md md:inset-x-auto md:bottom-auto md:right-10 md:top-1/2 md:max-h-[calc(100dvh-5rem)] md:w-[272px] md:-translate-y-1/2 md:gap-4 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:pr-1 md:backdrop-blur-none">
+              {/* Mobile: sélecteur véhicules + pastilles peinture */}
+              <div className="flex flex-col gap-2.5 border-b border-white/10 pb-3 md:hidden">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {studioHeaderCars.map((car) => {
+                    const fullIdx = FLEET.findIndex((c) => c.id === car.id);
+                    const isCurrent = car.id === activeCar.id;
+                    return (
+                      <button
+                        key={car.id}
+                        type="button"
+                        onClick={() => fullIdx >= 0 && handleSelectStudioCar(fullIdx)}
+                        className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                          isCurrent
+                            ? "bg-[#FFFFFF] font-semibold text-[#050507]"
+                            : "border border-[#262626] bg-[#121212] text-[#A3A3A3]"
+                        }`}
+                      >
+                        {car.name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    {availableSwatches.map((swatch) => {
+                      const selected = swatch.id === paintId;
+                      return (
+                        <button
+                          key={swatch.id}
+                          type="button"
+                          aria-label={getPaintLabel(swatch.id, locale)}
+                          onClick={() => setPaintId(swatch.id)}
+                          style={{ backgroundColor: swatch.hex }}
+                          className={`h-7 w-7 rounded-full transition-transform ${
+                            selected
+                              ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#050507]"
+                              : "opacity-80 ring-1 ring-white/25"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className="truncate text-[11px] uppercase tracking-[0.12em] text-[#8A8A8E]">
+                    {getPaintLabel(paintId, locale)}
+                  </span>
+                </div>
+              </div>
+
               <div>
                 <p className="text-[11px] uppercase tracking-[0.22em] text-[#8A8A8E]">
                   {activeCar.brand}
@@ -1512,7 +1587,7 @@ export function FleetStudioApp() {
                     setBookingFeedback(null);
                     setBookingStart(e.target.value);
                   }}
-                  className="h-9 w-full rounded-[8px] border border-[#262626] bg-[#121212]/90 px-2.5 text-[12px] text-[#FFFFFF] focus:border-white/50 focus:outline-none"
+                  className="h-11 w-full rounded-[8px] border border-[#262626] bg-[#121212]/90 px-3 text-base text-[#FFFFFF] focus:border-white/50 focus:outline-none sm:h-9 sm:px-2.5 sm:text-[12px]"
                 />
               </div>
 
@@ -1728,7 +1803,7 @@ export function FleetStudioApp() {
                   type="button"
                   disabled={sendingWa || Boolean(currentSelectionConflict)}
                   onClick={handleWhatsAppRequest}
-                  className="h-10 w-full rounded-[8px] bg-[#FFFFFF] px-4 text-[12px] font-medium tracking-[0.06em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="h-11 w-full shrink-0 rounded-[8px] bg-[#FFFFFF] px-4 text-[13px] font-semibold tracking-[0.04em] text-[#050507] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:h-10 sm:text-[12px] sm:font-medium sm:tracking-[0.06em]"
                 >
                   {sendingWa ? t.sending : t.requestWhatsapp}
                 </button>
@@ -1767,7 +1842,7 @@ export function FleetStudioApp() {
               <button
                 type="button"
                 onClick={handleOpenAgencyOnboarding}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[12.5px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98]"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FFFFFF] px-5 text-[13px] font-semibold text-[#050507] transition-opacity hover:opacity-90 active:scale-[0.98] sm:h-10 sm:text-[12.5px]"
               >
                 <span>Débloquer pour votre agence</span>
                 <ArrowRight className="h-3.5 w-3.5" />

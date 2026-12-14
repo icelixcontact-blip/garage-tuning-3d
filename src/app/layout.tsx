@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Anton } from "next/font/google";
 import { GeistSans } from "geist/font/sans";
 import "./globals.css";
@@ -9,6 +9,12 @@ const anton = Anton({
   variable: "--font-display",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "FleetStudio — Showroom 3D interactif pour agences de location",
@@ -39,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           crossOrigin="anonymous"
         />
       </head>
-      <body className={`${GeistSans.className} bg-[#0A0A0A] text-[#F5F5F5] antialiased`}>
+      <body className={`${GeistSans.className} overflow-x-clip bg-[#0A0A0A] text-[#F5F5F5] antialiased`}>
         {children}
       </body>
     </html>
